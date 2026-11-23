@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="ChunkReader.vcxproj" Id="84ec047f-e6dd-4403-a0c3-bc2cfb6c3006" />
+</Solution>
