@@ -1,0 +1,48 @@
+{
+  "sentences": [
+    {
+      "chunks": [
+        {
+          "text": "Reading is often described",
+          "words": 4
+        },
+        {
+          "text": "as a way to escape,",
+          "words": 5
+        },
+        {
+          "text": "yet the best books do something more useful.",
+          "words": 8
+        }
+      ]
+    },
+    {
+      "chunks": [
+        {
+          "text": "A sentence can hold a memory we did not",
+          "words": 9
+        },
+        {
+          "text": "know we had.",
+          "words": 3
+        }
+      ]
+    },
+    {
+      "chunks": [
+        {
+          "text": "The world is loud.",
+          "words": 4
+        }
+      ]
+    },
+    {
+      "chunks": [
+        {
+          "text": "Reading is a way of listening beneath it.",
+          "words": 8
+        }
+      ]
+    }
+  ]
+}

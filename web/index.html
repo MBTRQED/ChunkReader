@@ -1,0 +1,2493 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fbf8ff" id="metaThemeColor">
+  <meta name="description" content="Chunk Reader：按语块朗读英文，记录有效计时、实时 WPM 和逐块用时。">
+  <title>词光 · Chunk Reader</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%234a4fc4'/%3E%3Cpath d='M15 20.5c7-2.6 12.8-1.2 17 2.6v23c-4.2-3.8-10-5.2-17-2.6v-23Z' fill='white'/%3E%3Cpath d='M49 20.5c-7-2.6-12.8-1.2-17 2.6v23c4.2-3.8 10-5.2 17-2.6v-23Z' fill='white' opacity='.72'/%3E%3C/svg%3E">
+  <script>
+    try {
+      const prefs = JSON.parse(localStorage.getItem("chunkreader.prefs.v1") || "{}");
+      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const theme = prefs.theme === "dark" || prefs.theme === "light"
+        ? prefs.theme
+        : (prefersDark ? "dark" : "light");
+      document.documentElement.dataset.theme = theme;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", theme === "dark" ? "#121318" : "#fbf8ff");
+    } catch { /* use default light theme */ }
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --primary: #4a4fc4;
+      --on-primary: #ffffff;
+      --primary-container: #e1e0ff;
+      --on-primary-container: #0a066b;
+      --secondary: #5c5d72;
+      --on-secondary: #ffffff;
+      --secondary-container: #e1e0f9;
+      --on-secondary-container: #191a2c;
+      --tertiary: #a34a67;
+      --on-tertiary: #ffffff;
+      --tertiary-container: #ffd9e3;
+      --on-tertiary-container: #3f001b;
+      --surface: #fbf8ff;
+      --surface-dim: #dbd9e1;
+      --surface-container-lowest: #ffffff;
+      --surface-container-low: #f5f2fa;
+      --surface-container: #efecf4;
+      --surface-container-high: #e9e6ee;
+      --surface-container-highest: #e3e0e8;
+      --on-surface: #1b1b21;
+      --on-surface-variant: #46464f;
+      --outline: #777680;
+      --outline-variant: #c7c5d0;
+      --inverse-surface: #303036;
+      --inverse-on-surface: #f2eff7;
+      --error: #ba1a1a;
+      --error-container: #ffdad6;
+      --on-error-container: #410002;
+      --success: #246b48;
+      --success-container: #c2f1d4;
+      --scrim: rgba(22, 20, 29, 0.48);
+      --shadow-1: 0 1px 2px rgba(27, 25, 42, 0.08), 0 1px 3px 1px rgba(27, 25, 42, 0.05);
+      --shadow-2: 0 2px 6px rgba(27, 25, 42, 0.09), 0 1px 2px rgba(27, 25, 42, 0.06);
+      --shadow-3: 0 8px 24px rgba(27, 25, 42, 0.12), 0 2px 6px rgba(27, 25, 42, 0.07);
+      --shadow-4: 0 22px 64px rgba(27, 25, 42, 0.22), 0 6px 18px rgba(27, 25, 42, 0.10);
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --font-display: "Segoe UI Variable Display", "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --font-read: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif SC", serif;
+      --radius-sm: 12px;
+      --radius-md: 16px;
+      --radius-lg: 24px;
+      --radius-xl: 28px;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --primary: #c0c1ff;
+      --on-primary: #1c1c8a;
+      --primary-container: #3435a5;
+      --on-primary-container: #e1e0ff;
+      --secondary: #c5c4dd;
+      --on-secondary: #2e2f42;
+      --secondary-container: #444559;
+      --on-secondary-container: #e1e0f9;
+      --tertiary: #ffb1c8;
+      --on-tertiary: #5e1131;
+      --tertiary-container: #7b2c4a;
+      --on-tertiary-container: #ffd9e3;
+      --surface: #121318;
+      --surface-dim: #121318;
+      --surface-container-lowest: #0d0e13;
+      --surface-container-low: #1a1b21;
+      --surface-container: #1e1f25;
+      --surface-container-high: #292a30;
+      --surface-container-highest: #34343b;
+      --on-surface: #e5e1e9;
+      --on-surface-variant: #c8c5d0;
+      --outline: #928f99;
+      --outline-variant: #46464f;
+      --inverse-surface: #e5e1e9;
+      --inverse-on-surface: #303036;
+      --error: #ffb4ab;
+      --error-container: #93000a;
+      --on-error-container: #ffdad6;
+      --success: #8ed8ad;
+      --success-container: #075232;
+      --scrim: rgba(0, 0, 0, 0.66);
+      --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.36), 0 1px 3px 1px rgba(0, 0, 0, 0.24);
+      --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.28);
+      --shadow-3: 0 8px 28px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.3);
+      --shadow-4: 0 22px 64px rgba(0, 0, 0, 0.62), 0 8px 22px rgba(0, 0, 0, 0.42);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      height: 100%;
+      scrollbar-gutter: stable;
+      -webkit-text-size-adjust: 100%;
+    }
+    body {
+      height: 100dvh;
+      min-height: 100dvh;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background:
+        radial-gradient(1000px 500px at 9% -10%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 62%),
+        radial-gradient(900px 480px at 98% 0%, color-mix(in srgb, var(--tertiary) 6%, transparent), transparent 58%),
+        var(--surface);
+      color: var(--on-surface);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    [hidden] { display: none !important; }
+    ::selection { background: var(--primary-container); color: var(--on-primary-container); }
+    :focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--primary) 46%, transparent);
+      outline-offset: 2px;
+    }
+    .icon { width: 24px; height: 24px; flex: none; display: block; }
+    .icon-16 { width: 16px; height: 16px; }
+    .icon-18 { width: 18px; height: 18px; }
+    .icon-20 { width: 20px; height: 20px; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .skip-link {
+      position: fixed;
+      left: 16px;
+      top: -80px;
+      z-index: 300;
+      padding: 11px 18px;
+      border-radius: 999px;
+      background: var(--inverse-surface);
+      color: var(--inverse-on-surface);
+      text-decoration: none;
+      transition: top 160ms var(--ease-standard);
+    }
+    .skip-link:focus { top: 16px; }
+    .container {
+      width: 100%;
+      max-width: 1320px;
+      margin-inline: auto;
+      padding-inline: clamp(16px, 3vw, 32px);
+    }
+
+    /* ---------- shared M3 components ---------- */
+    .btn {
+      position: relative;
+      isolation: isolate;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 40px;
+      padding: 0 19px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      transition: background-color 150ms var(--ease-standard), box-shadow 150ms var(--ease-standard), transform 120ms var(--ease-standard);
+    }
+    .btn:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+    .btn:active { transform: scale(0.985); }
+    .btn-filled {
+      background: var(--primary);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-1);
+    }
+    .btn-filled:hover {
+      background: color-mix(in srgb, var(--primary) 90%, var(--on-primary));
+      box-shadow: var(--shadow-2);
+    }
+    .btn-tonal {
+      background: var(--secondary-container);
+      color: var(--on-secondary-container);
+    }
+    .btn-tonal:hover { background: color-mix(in srgb, var(--secondary-container) 88%, var(--on-secondary-container)); }
+    .btn-outlined {
+      border: 1px solid var(--outline);
+      color: var(--primary);
+    }
+    .btn-outlined:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+    .btn[disabled] { opacity: 0.36; box-shadow: none; transform: none; }
+    .btn .icon { margin-inline-start: -2px; }
+    .btn kbd {
+      margin-inline-start: 3px;
+      opacity: 0.66;
+      font-size: 9px;
+    }
+    .icon-btn {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--on-surface-variant);
+      overflow: hidden;
+      transition: background-color 150ms var(--ease-standard), color 150ms var(--ease-standard);
+    }
+    .icon-btn:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); color: var(--on-surface); }
+    .icon-btn[disabled] { opacity: 0.32; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 28px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: var(--surface-container);
+      color: var(--on-surface-variant);
+      font-size: 10.5px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 19px;
+      padding: 0 5px;
+      border: 1px solid var(--outline-variant);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      background: var(--surface-container-high);
+      color: var(--on-surface-variant);
+      font-family: var(--font-ui);
+      font-size: 9.5px;
+      font-weight: 650;
+      line-height: 1;
+    }
+    .ripple-wave {
+      position: absolute;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.16;
+      transform: scale(0);
+      pointer-events: none;
+      animation: ripple 540ms var(--ease-standard) forwards;
+      z-index: 0;
+    }
+    @keyframes ripple { to { transform: scale(1); opacity: 0; } }
+
+    /* ---------- app bar ---------- */
+    .app-bar {
+      flex: none;
+      position: relative;
+      z-index: 20;
+      background: color-mix(in srgb, var(--surface) 95%, transparent);
+      border-bottom: 1px solid var(--outline-variant);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .app-bar-inner {
+      min-height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      color: inherit;
+      text-decoration: none;
+      border-radius: 14px;
+      flex: none;
+    }
+    .brand-mark {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: var(--primary);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-1);
+      flex: none;
+    }
+    .brand-mark::after {
+      content: "";
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--tertiary);
+      border: 2px solid var(--surface);
+    }
+    .brand-mark .icon { width: 23px; height: 23px; }
+    .brand-text { display: flex; flex-direction: column; gap: 1px; }
+    .brand-title { font-family: var(--font-display); font-size: 17px; font-weight: 730; letter-spacing: 0.02em; line-height: 1.2; }
+    .brand-sub { font-size: 9px; font-weight: 750; letter-spacing: 0.22em; color: var(--on-surface-variant); line-height: 1.2; }
+    .app-actions { display: flex; align-items: center; gap: 5px; }
+    .load-btn { min-height: 38px; padding-inline: 13px; font-size: 12px; }
+    .load-btn .icon { margin: 0; }
+    .theme-icon-sun { display: none; }
+    :root[data-theme="dark"] .theme-icon-sun { display: block; }
+    :root[data-theme="dark"] .theme-icon-moon { display: none; }
+
+    /* ---------- layout ---------- */
+    main {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+    main > .container {
+      min-height: 0;
+      display: flex;
+    }
+    .app-shell {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      max-width: 1040px;
+      margin-inline: auto;
+      padding-block: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* ---------- session panel ---------- */
+    .session-panel {
+      flex: none;
+      padding: 18px 22px 14px;
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius-xl);
+      background: var(--surface-container-low);
+      box-shadow: var(--shadow-1);
+    }
+    .session-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 20px;
+    }
+    .timer-block { min-width: 0; }
+    .session-kicker {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--on-surface-variant);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--outline);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--outline) 12%, transparent);
+      transition: background-color 180ms var(--ease-standard), box-shadow 180ms var(--ease-standard);
+    }
+    .status-dot.is-running {
+      background: var(--success);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 14%, transparent);
+      animation: dot-pulse 1.7s ease-in-out infinite;
+    }
+    .status-dot.is-paused {
+      background: var(--tertiary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--tertiary) 14%, transparent);
+    }
+    .status-dot.is-finished {
+      background: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+    .timer {
+      margin-top: 1px;
+      font-family: var(--font-display);
+      font-size: clamp(34px, 4.2vw, 46px);
+      font-weight: 760;
+      letter-spacing: -0.045em;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      color: var(--on-surface);
+    }
+    .timer.is-running { color: var(--primary); }
+    .timer.is-finished { color: var(--primary); }
+    .session-meta {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 4px;
+      color: var(--on-surface-variant);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .session-meta strong { color: var(--on-surface); font-size: 12.5px; font-weight: 720; }
+    .meta-sep { color: var(--outline); }
+    .session-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .start-btn { min-width: 100px; }
+    .reset-btn { flex: none; }
+    .session-progress {
+      height: 4px;
+      margin-top: 13px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: var(--surface-container-high);
+    }
+    #progressBar {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--primary) 55%, var(--tertiary)));
+      transition: width 260ms var(--ease-emphasized);
+    }
+
+    /* ---------- reading panel ---------- */
+    .reading-panel {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius-xl);
+      background: var(--surface-container-lowest);
+      box-shadow: var(--shadow-2);
+    }
+    .reading-head {
+      flex: none;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 20px 12px;
+      border-bottom: 1px solid var(--outline-variant);
+    }
+    .reading-title-group { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+    .panel-icon {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      flex: none;
+      border-radius: 12px;
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+    }
+    .panel-icon .icon { width: 20px; height: 20px; }
+    .reading-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 17px;
+      line-height: 1.3;
+      font-weight: 730;
+      letter-spacing: -0.02em;
+    }
+    .reading-sub {
+      margin: 2px 0 0;
+      color: var(--on-surface-variant);
+      font-size: 10.5px;
+      line-height: 1.4;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .reading-badges { display: flex; align-items: center; gap: 5px; flex: none; padding-top: 2px; }
+    .reader-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 26px clamp(20px, 4vw, 42px) 30px;
+      scrollbar-gutter: stable;
+      overscroll-behavior: contain;
+    }
+    .reader-scroll:focus { outline: none; }
+    .reader-scroll:focus-visible {
+      outline: none;
+      box-shadow: inset 0 2px 0 color-mix(in srgb, var(--primary) 40%, transparent);
+    }
+    .reader-scroll::-webkit-scrollbar { width: 10px; }
+    .reader-scroll::-webkit-scrollbar-track { background: transparent; }
+    .reader-scroll::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--on-surface-variant) 25%, transparent);
+      background-clip: content-box;
+    }
+    .reader-scroll::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--on-surface-variant) 40%, transparent);
+      background-clip: content-box;
+    }
+    .chunk-text {
+      width: 100%;
+      max-width: 800px;
+      margin: 0 auto;
+      color: var(--on-surface);
+      font-family: var(--font-read);
+      font-size: 21px;
+      line-height: 1.85;
+      letter-spacing: 0.002em;
+    }
+    .sentence {
+      margin: 0 0 1.15em;
+      white-space: normal;
+      text-wrap: pretty;
+    }
+    .sentence:last-child { margin-bottom: 0; }
+    .chunk {
+      cursor: pointer;
+      border-radius: 7px;
+      padding: 2px 3px;
+      margin: 0;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+      transition: background-color 180ms var(--ease-standard), color 180ms var(--ease-standard), opacity 180ms var(--ease-standard), box-shadow 180ms var(--ease-standard);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .chunk:hover:not(.is-current) {
+      background: color-mix(in srgb, var(--primary) 7%, transparent);
+    }
+    .chunk.is-current {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent);
+    }
+    .chunk.is-read {
+      color: var(--on-surface-variant);
+      opacity: 0.5;
+    }
+    .chunk.is-read:hover { opacity: 0.7; background: var(--surface-container); }
+    .chunk-sep {
+      color: var(--outline);
+      margin: 0 0.32em;
+      font-family: var(--font-ui);
+      font-size: 0.72em;
+      font-weight: 350;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .word {
+      cursor: pointer;
+      border-radius: 4px;
+      transition: background-color 130ms var(--ease-standard), color 130ms var(--ease-standard);
+    }
+    .word:hover {
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-decoration-color: var(--tertiary);
+      text-underline-offset: 4px;
+    }
+    .word.is-active {
+      background: var(--tertiary-container);
+      color: var(--on-tertiary-container);
+      text-decoration: none;
+    }
+    .reading-foot {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 18px;
+      border-top: 1px solid var(--outline-variant);
+      color: var(--on-surface-variant);
+      font-size: 10px;
+      line-height: 1.4;
+      background: var(--surface-container-lowest);
+    }
+    .legend { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .legend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      background: var(--primary-container);
+    }
+    .legend-dot.read { background: var(--surface-container-highest); }
+    .shortcuts {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px 8px;
+      justify-content: flex-end;
+    }
+    .shortcut { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+
+    /* ---------- dialogs ---------- */
+    dialog {
+      padding: 0;
+      border: 0;
+      color: var(--on-surface);
+      background: var(--surface-container-high);
+      box-shadow: var(--shadow-4);
+    }
+    dialog::backdrop {
+      background: var(--scrim);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+    }
+    .report-dialog {
+      width: min(620px, calc(100vw - 28px));
+      max-height: min(88dvh, 860px);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+    }
+    .report-dialog[open] {
+      display: flex;
+      flex-direction: column;
+      animation: dialog-in 220ms var(--ease-emphasized) both;
+    }
+    .report-head,
+    .help-head {
+      flex: none;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 22px 22px 14px;
+    }
+    .report-head .panel-icon,
+    .help-head .panel-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+    }
+    .report-head-copy,
+    .help-head-copy { flex: 1; min-width: 0; }
+    .report-title,
+    .help-title {
+      margin: 1px 0 0;
+      font-family: var(--font-display);
+      font-size: 21px;
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      line-height: 1.3;
+    }
+    .report-sub,
+    .help-sub {
+      margin: 2px 0 0;
+      color: var(--on-surface-variant);
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+    .report-head .icon-btn,
+    .help-head .icon-btn { margin: -5px -5px 0 auto; }
+    .report-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 0 22px 18px;
+    }
+    .report-hero {
+      display: flex;
+      align-items: baseline;
+      gap: 13px;
+      flex-wrap: wrap;
+      padding: 15px 16px;
+      border-radius: 18px;
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+    }
+    .report-wpm {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      font-family: var(--font-display);
+      font-size: 44px;
+      line-height: 1;
+      letter-spacing: -0.05em;
+      font-weight: 780;
+      font-variant-numeric: tabular-nums;
+    }
+    .report-wpm small {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: 0.08em;
+      opacity: 0.7;
+    }
+    .report-summary { margin: 0; font-size: 11.5px; line-height: 1.5; opacity: 0.8; }
+    .report-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .report-stat {
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: var(--surface-container-low);
+    }
+    .report-stat span { display: block; color: var(--on-surface-variant); font-size: 9.5px; font-weight: 650; }
+    .report-stat strong {
+      display: block;
+      margin-top: 2px;
+      font-size: 16px;
+      font-weight: 740;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+    .report-section-title {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 20px 0 8px;
+    }
+    .report-section-title h3 { margin: 0; font-size: 12.5px; font-weight: 730; }
+    .report-section-title span { color: var(--on-surface-variant); font-size: 9.5px; }
+    .report-list {
+      display: grid;
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .report-item {
+      display: grid;
+      grid-template-columns: 26px minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: baseline;
+      padding: 8px 7px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--surface-container-low) 78%, transparent);
+    }
+    .report-item.is-unread { opacity: 0.46; }
+    .report-index {
+      color: var(--on-surface-variant);
+      font-size: 9.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .report-chunk {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-family: var(--font-read);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .report-time {
+      color: var(--on-surface-variant);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .report-foot {
+      flex: none;
+      display: flex;
+      justify-content: flex-end;
+      gap: 7px;
+      padding: 13px 22px calc(13px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--outline-variant);
+    }
+
+    .help-dialog {
+      width: min(470px, calc(100vw - 28px));
+      max-height: 86dvh;
+      border-radius: var(--radius-xl);
+      overflow: auto;
+    }
+    .help-dialog[open] { animation: dialog-in 220ms var(--ease-emphasized) both; }
+    .help-body { padding: 0 22px 22px; }
+    .help-list { display: grid; gap: 10px; }
+    .help-item { display: flex; gap: 10px; align-items: flex-start; }
+    .help-num {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      font-size: 10px;
+      font-weight: 750;
+    }
+    .help-item strong { display: block; font-size: 12.5px; font-weight: 700; }
+    .help-item p { margin: 1px 0 0; color: var(--on-surface-variant); font-size: 11.5px; line-height: 1.55; }
+    .help-note {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      margin-top: 14px;
+      padding: 10px 11px;
+      border-radius: 12px;
+      background: var(--tertiary-container);
+      color: var(--on-tertiary-container);
+      font-size: 10.5px;
+      line-height: 1.55;
+    }
+    .help-note .icon { width: 16px; height: 16px; margin-top: 1px; }
+    .shortcut-grid { display: flex; flex-wrap: wrap; gap: 7px 12px; margin-top: 14px; }
+    .shortcut-grid .shortcut { font-size: 10px; color: var(--on-surface-variant); }
+    .help-actions { display: flex; justify-content: flex-end; margin-top: 17px; }
+
+    .word-dialog {
+      width: min(420px, calc(100vw - 28px));
+      max-height: 85dvh;
+      margin: auto auto 24px;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .word-dialog[open] { animation: word-in 220ms var(--ease-emphasized) both; }
+    .word-sheet {
+      max-height: 85dvh;
+      overflow: auto;
+      padding: 18px 19px 14px;
+    }
+    .word-head { display: flex; align-items: flex-start; gap: 10px; }
+    .word-head-copy { min-width: 0; flex: 1; }
+    .word-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 29px;
+      font-weight: 760;
+      line-height: 1.12;
+      letter-spacing: -0.04em;
+      overflow-wrap: anywhere;
+    }
+    .word-source { margin-top: 4px; display: inline-flex; }
+    .word-body { margin-top: 14px; }
+    .block-label {
+      margin-bottom: 3px;
+      color: var(--on-surface-variant);
+      font-size: 9.5px;
+      font-weight: 750;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .word-translation {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 650;
+      line-height: 1.55;
+      letter-spacing: -0.01em;
+    }
+    .word-note {
+      margin: 8px 0 0;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--surface-container-low);
+      color: var(--on-surface-variant);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .word-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 14px;
+      padding-top: 11px;
+      border-top: 1px solid var(--outline-variant);
+    }
+    .word-actions .btn { min-height: 38px; font-size: 12px; }
+    .word-actions .btn:last-child { margin-left: auto; color: var(--on-surface-variant); }
+    .word-actions .btn:last-child:hover { background: color-mix(in srgb, var(--on-surface) 7%, transparent); }
+
+    /* ---------- overlay / toast ---------- */
+    .drop-overlay {
+      position: fixed;
+      inset: 12px;
+      z-index: 120;
+      display: none;
+      place-items: center;
+      padding: 24px;
+      border: 2px dashed var(--primary);
+      border-radius: var(--radius-xl);
+      background: color-mix(in srgb, var(--primary-container) 82%, var(--surface));
+      color: var(--on-primary-container);
+      text-align: center;
+    }
+    .drop-overlay.is-visible { display: grid; animation: fade-in 140ms var(--ease-standard) both; }
+    .drop-box { max-width: 430px; display: grid; justify-items: center; gap: 8px; }
+    .drop-icon {
+      display: grid;
+      place-items: center;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+    }
+    .drop-box h2 { margin: 6px 0 0; font-family: var(--font-display); font-size: 24px; letter-spacing: -0.03em; }
+    .drop-box p { margin: 0; color: color-mix(in srgb, var(--on-primary-container) 72%, transparent); font-size: 12.5px; }
+    .snackbar {
+      position: fixed;
+      left: 50%;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: min(440px, calc(100vw - 28px));
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: var(--inverse-surface);
+      color: var(--inverse-on-surface);
+      box-shadow: var(--shadow-3);
+      font-size: 12px;
+      line-height: 1.45;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 18px);
+      transition: opacity 180ms var(--ease-standard), transform 240ms var(--ease-emphasized);
+    }
+    .snackbar.is-open { opacity: 1; transform: translate(-50%, 0); }
+    .snackbar .icon { width: 16px; height: 16px; flex: none; }
+
+    @keyframes dialog-in {
+      from { opacity: 0; transform: translateY(12px) scale(0.985); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes word-in {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes dot-pulse { 50% { opacity: 0.45; } }
+
+    /* ---------- responsive ---------- */
+    @media (max-width: 900px) {
+      .app-shell { max-width: 100%; }
+      .session-top { gap: 14px; }
+      .session-controls { gap: 5px; }
+      .start-btn { min-width: 90px; }
+    }
+    @media (max-width: 720px) {
+      .app-bar-inner { min-height: 62px; }
+      .brand-mark { width: 38px; height: 38px; border-radius: 12px; }
+      .brand-sub { display: none; }
+      .load-btn { padding-inline: 10px; }
+      .app-shell { padding-block: 12px 14px; gap: 10px; }
+      .session-panel { padding: 15px 16px 12px; border-radius: 24px; }
+      .session-top { grid-template-columns: 1fr; gap: 12px; }
+      .timer { font-size: 38px; }
+      .session-meta { font-size: 10.5px; }
+      .session-controls { width: 100%; display: grid; grid-template-columns: 1.35fr 1fr 1fr 42px; }
+      .session-controls .btn { padding-inline: 8px; font-size: 11.5px; }
+      .start-btn { min-width: 0; }
+      .session-controls .icon-btn { width: 42px; height: 42px; }
+      .session-progress { margin-top: 11px; }
+      .reading-panel { border-radius: 24px; }
+      .reading-head { padding: 12px 14px 10px; }
+      .reading-badges .chip { min-height: 25px; padding-inline: 7px; font-size: 9.5px; }
+      .reader-scroll { padding: 20px 20px 26px; }
+      .chunk-text { font-size: 20px; line-height: 1.8; }
+      .reading-foot { padding: 8px 14px; font-size: 9.5px; gap: 8px; }
+      .shortcuts { gap: 4px 6px; }
+      .shortcuts .shortcut:nth-child(n+3) { display: none; }
+      .reading-badges { display: none; }
+      .report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .report-dialog { width: calc(100vw - 20px); max-height: 90dvh; }
+      .word-dialog {
+        width: 100%;
+        max-width: 100%;
+        margin: auto 0 0;
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+      }
+      .word-sheet { padding: 18px 20px calc(16px + env(safe-area-inset-bottom)); }
+      .drop-overlay { inset: 8px; border-radius: 24px; }
+    }
+    @media (max-width: 430px) {
+      .load-label { display: none; }
+      .load-btn { width: 42px; height: 42px; padding: 0; }
+      .app-bar-inner { gap: 8px; }
+      .brand-title { font-size: 16px; }
+      .session-controls { grid-template-columns: 1.4fr 1fr 1fr 40px; }
+      .session-controls .btn { padding-inline: 6px; }
+      .timer { font-size: 35px; }
+      .chunk-text { font-size: 19.5px; }
+    }
+    @media (max-height: 680px) {
+      .app-shell { padding-block: 8px 10px; gap: 8px; }
+      .session-panel { padding: 11px 15px 9px; }
+      .timer { font-size: 30px; }
+      .session-progress { margin-top: 8px; }
+      .reader-scroll { padding-top: 16px; padding-bottom: 20px; }
+      .reading-head { padding-block: 9px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#chunkText">跳到文章</a>
+
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+    <defs>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M4.5 5.4c2.7-.9 5.2-.4 7.5 1.3v12.2c-2.3-1.7-4.8-2.2-7.5-1.3V5.4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M19.5 5.4c-2.7-.9-5.2-.4-7.5 1.3v12.2c2.3-1.7 4.8-2.2 7.5-1.3V5.4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M12 16V4M7.2 8.8 12 4l4.8 4.8M5 14.5v3.7A1.8 1.8 0 0 0 6.8 20h10.4a1.8 1.8 0 0 0 1.8-1.8v-3.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M12 2.8v2M12 19.2v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2.8 12h2M19.2 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M20 14.2A8.3 8.3 0 0 1 9.8 4 8.4 8.4 0 1 0 20 14.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M9.5 9.3a2.6 2.6 0 0 1 5.1.4c0 1.8-2.6 2.1-2.6 3.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <circle cx="12" cy="16.9" r="1" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="M8.3 5.5 18.8 12 8.3 18.5V5.5Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <rect x="6.2" y="5" width="4" height="14" rx="1" fill="currentColor"/>
+        <rect x="13.8" y="5" width="4" height="14" rx="1" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-replay" viewBox="0 0 24 24">
+        <path d="M19.2 9.5A7.7 7.7 0 1 0 19.4 14M19.2 4.9v4.6h-4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 24 24">
+        <path d="M5.5 6.2 14 12l-8.5 5.8V6.2ZM17.5 5.5v13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24">
+        <rect x="6.2" y="6.2" width="11.6" height="11.6" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      </symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24">
+        <path d="M20 8.5A8.3 8.3 0 1 0 20.2 14M20 3.8v4.9h-4.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="m6.2 6.2 11.6 11.6M17.8 6.2 6.2 17.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24">
+        <path d="M11 5 6.8 8.4H3.5v7.2h3.3L11 19V5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M15 8.2a5 5 0 0 1 0 7.6M17.9 5.4a9 9 0 0 1 0 13.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect x="8.2" y="8.2" width="11.8" height="11.8" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M15.8 8.2V6.3a2.1 2.1 0 0 0-2.1-2.1H6.1A2.1 2.1 0 0 0 4 6.3v7.6a2.1 2.1 0 0 0 2.1 2.1h2.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m4.8 12.2 4.5 4.5 9.9-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="M12 3.5 21 19.5H3L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M12 9v4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <circle cx="12" cy="16.7" r="1" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M8.2 10V7.7a3.8 3.8 0 0 1 7.6 0V10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <circle cx="12" cy="15" r="1.2" fill="currentColor"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="app-bar">
+    <div class="container app-bar-inner">
+      <a class="brand" href="#" aria-label="Chunk Reader 首页">
+        <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-book"></use></svg></span>
+        <span class="brand-text">
+          <span class="brand-title">词光</span>
+          <span class="brand-sub">CHUNK READER</span>
+        </span>
+      </a>
+      <div class="app-actions">
+        <button class="btn btn-tonal load-btn ripple" id="loadBtn" type="button" aria-label="载入 JSON 分析文件">
+          <svg class="icon icon-18" aria-hidden="true"><use href="#i-upload"></use></svg>
+          <span class="load-label">载入 JSON</span>
+        </button>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深色模式" title="切换深色模式">
+          <svg class="icon theme-icon-moon"><use href="#i-moon"></use></svg>
+          <svg class="icon theme-icon-sun"><use href="#i-sun"></use></svg>
+        </button>
+        <button class="icon-btn" id="helpBtn" type="button" aria-label="使用说明" title="使用说明">
+          <svg class="icon"><use href="#i-help"></use></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <div class="app-shell">
+        <section class="session-panel" aria-label="朗读计时">
+          <div class="session-top">
+            <div class="timer-block">
+              <div class="session-kicker">
+                <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+                <span id="sessionStatus">准备开始</span>
+              </div>
+              <div class="timer" id="timerDisplay" role="timer" aria-label="有效计时">00:00.0</div>
+              <div class="session-meta">
+                <span id="progressText">第 1 / 7 块</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span><strong id="wpmValue">0</strong> WPM</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span><strong id="readWords">0</strong> / <span id="totalWords">0</span> 词</span>
+              </div>
+            </div>
+            <div class="session-controls">
+              <button class="btn btn-filled start-btn ripple" id="startBtn" type="button" aria-keyshortcuts="Space">
+                <svg class="icon icon-18" aria-hidden="true"><use id="startIcon" href="#i-play"></use></svg>
+                <span id="startLabel">开始</span>
+              </button>
+              <button class="btn btn-tonal ripple" id="nextBtn" type="button" disabled aria-keyshortcuts="Enter" title="进入下一块（Enter）">
+                <svg class="icon icon-18" aria-hidden="true"><use href="#i-next"></use></svg>
+                下一块
+              </button>
+              <button class="btn btn-outlined ripple" id="finishBtn" type="button" disabled aria-keyshortcuts="F" title="结束并查看报告（F）">
+                <svg class="icon icon-18" aria-hidden="true"><use href="#i-stop"></use></svg>
+                结束
+              </button>
+              <button class="icon-btn ripple" id="resetBtn" type="button" disabled aria-keyshortcuts="R" title="重置（R）" aria-label="重置本次朗读">
+                <svg class="icon"><use href="#i-reset"></use></svg>
+              </button>
+            </div>
+          </div>
+          <div class="session-progress" aria-hidden="true"><span id="progressBar"></span></div>
+        </section>
+
+        <section class="reading-panel" aria-labelledby="readingTitle">
+          <header class="reading-head">
+            <div class="reading-title-group">
+              <span class="panel-icon" aria-hidden="true"><svg class="icon"><use href="#i-book"></use></svg></span>
+              <div>
+                <h1 class="reading-title" id="readingTitle">语块文本</h1>
+                <p class="reading-sub" id="fileMeta">示例 · analysis.sample.json</p>
+              </div>
+            </div>
+            <div class="reading-badges">
+              <span class="chip" id="chunkCount">7 块</span>
+              <span class="chip" id="wordCount">0 词</span>
+            </div>
+          </header>
+          <div class="reader-scroll" id="readerScroll" tabindex="0" aria-label="可阅读的语块文章">
+            <article class="chunk-text" id="chunkText" lang="en" aria-label="语块文本"></article>
+          </div>
+          <footer class="reading-foot">
+            <span class="legend"><span class="legend-dot"></span>当前 <span class="legend-dot read"></span>已读</span>
+            <span class="shortcuts">
+              <span class="shortcut"><kbd>Space</kbd> 开始/暂停</span>
+              <span class="shortcut"><kbd>Enter</kbd> 下一块</span>
+              <span class="shortcut"><kbd>F</kbd> 结束</span>
+              <span class="shortcut"><kbd>R</kbd> 重置</span>
+            </span>
+          </footer>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+    <div class="drop-box">
+      <span class="drop-icon" aria-hidden="true"><svg class="icon"><use href="#i-upload"></use></svg></span>
+      <h2>松开以载入分析文件</h2>
+      <p>支持 Chunk Reader 的 analysis JSON；数据只在本地读取，不会上传。</p>
+    </div>
+  </div>
+
+  <input id="fileInput" type="file" accept=".json,application/json" hidden>
+
+  <dialog class="report-dialog" id="reportDialog" aria-labelledby="reportTitle">
+    <header class="report-head">
+      <span class="panel-icon" aria-hidden="true"><svg class="icon"><use href="#i-check"></use></svg></span>
+      <div class="report-head-copy">
+        <h2 class="report-title" id="reportTitle">本次阅读报告</h2>
+        <p class="report-sub" id="reportSub">计时已停止</p>
+      </div>
+      <button class="icon-btn ripple" id="closeReport" type="button" aria-label="关闭报告">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </header>
+    <div class="report-body">
+      <div class="report-hero">
+        <div class="report-wpm"><span id="reportWpm">0</span><small>WPM</small></div>
+        <p class="report-summary" id="reportSummary"></p>
+      </div>
+      <div class="report-grid">
+        <div class="report-stat"><span>有效时长</span><strong id="reportEffective">00:00.0</strong></div>
+        <div class="report-stat"><span>总时长</span><strong id="reportTotal">00:00.0</strong></div>
+        <div class="report-stat"><span>已读语块</span><strong id="reportChunks">0</strong></div>
+        <div class="report-stat"><span>已读词数</span><strong id="reportWords">0</strong></div>
+      </div>
+      <div class="report-section-title">
+        <h3>逐块用时</h3>
+        <span>暂停时间不计入</span>
+      </div>
+      <ol class="report-list" id="reportList"></ol>
+    </div>
+    <footer class="report-foot">
+      <button class="btn btn-text ripple" id="closeReportBtn" type="button">关闭</button>
+      <button class="btn btn-filled ripple" id="replayBtn" type="button">
+        <svg class="icon icon-18" aria-hidden="true"><use href="#i-replay"></use></svg>
+        重新开始
+      </button>
+    </footer>
+  </dialog>
+
+  <dialog class="help-dialog" id="helpDialog" aria-labelledby="helpTitle">
+    <header class="help-head">
+      <span class="panel-icon" aria-hidden="true"><svg class="icon"><use href="#i-help"></use></svg></span>
+      <div class="help-head-copy">
+        <h2 class="help-title" id="helpTitle">使用说明</h2>
+        <p class="help-sub">按语块朗读，记录有效时间与语速</p>
+      </div>
+      <button class="icon-btn ripple" id="closeHelp" type="button" aria-label="关闭使用说明">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </header>
+    <div class="help-body">
+      <div class="help-list">
+        <div class="help-item">
+          <span class="help-num">1</span>
+          <div><strong>载入分析结果</strong><p>把 analysis.sample.json 或同结构 JSON 拖进页面，也可以点右上角「载入 JSON」。文件在浏览器本地读取，不会上传。</p></div>
+        </div>
+        <div class="help-item">
+          <span class="help-num">2</span>
+          <div><strong>开始朗读</strong><p>点「开始」或按空格。每读完一块按 Enter / 「下一块」，当前块会变灰，下一块高亮。最后一块按下一块后自动结束。</p></div>
+        </div>
+        <div class="help-item">
+          <span class="help-num">3</span>
+          <div><strong>暂停与结束</strong><p>暂停期间不计时，继续后接着累计。按 F / 「结束」可提前结束，结束后查看 WPM、有效时长和逐块用时。</p></div>
+        </div>
+        <div class="help-item">
+          <span class="help-num">4</span>
+          <div><strong>点词听读</strong><p>点击语块里的任意英文单词，可以听发音并查看内置离线词库的释义；词库未收录的词仍可听发音。</p></div>
+        </div>
+      </div>
+      <div class="help-note">
+        <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+        <span>完全离线运行：不加载 CDN、外部字体或网络词典。语块计时、WPM、报告与本地 JSON 读取都不依赖网络。</span>
+      </div>
+      <div class="shortcut-grid">
+        <span class="shortcut"><kbd>Space</kbd> 开始 / 暂停 / 继续</span>
+        <span class="shortcut"><kbd>Enter</kbd> 下一块</span>
+        <span class="shortcut"><kbd>F</kbd> 结束</span>
+        <span class="shortcut"><kbd>R</kbd> 重置</span>
+      </div>
+      <div class="help-actions">
+        <button class="btn btn-filled ripple" id="closeHelpBtn" type="button">知道了</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="word-dialog" id="wordDialog" aria-labelledby="wordTitle">
+    <div class="word-sheet">
+      <header class="word-head">
+        <div class="word-head-copy">
+          <h2 class="word-title" id="wordTitle" lang="en"></h2>
+          <span class="chip word-source" id="wordSource">内置词库</span>
+        </div>
+        <button class="icon-btn ripple" id="closeWord" type="button" aria-label="关闭单词释义">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </header>
+      <div class="word-body">
+        <div class="block-label">中文释义</div>
+        <p class="word-translation" id="wordTranslation"></p>
+        <p class="word-note" id="wordNote"></p>
+      </div>
+      <footer class="word-actions">
+        <button class="btn btn-tonal ripple" id="wordSpeak" type="button">
+          <svg class="icon icon-18" aria-hidden="true"><use href="#i-sound"></use></svg>
+          再听一次
+        </button>
+        <button class="btn btn-text ripple" id="wordCopy" type="button">
+          <svg class="icon icon-18" aria-hidden="true"><use href="#i-copy"></use></svg>
+          复制
+        </button>
+      </footer>
+    </div>
+  </dialog>
+
+  <div class="snackbar" id="snackbar" role="status" aria-live="polite">
+    <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+    <span id="snackbarText"></span>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const SAMPLE_DATA = {
+        sentences: [
+          {
+            chunks: [
+              { text: "Reading is often described", words: 4 },
+              { text: "as a way to escape,", words: 5 },
+              { text: "yet the best books do something more useful.", words: 8 }
+            ]
+          },
+          {
+            chunks: [
+              { text: "A sentence can hold a memory we did not", words: 9 },
+              { text: "know we had.", words: 3 }
+            ]
+          },
+          {
+            chunks: [
+              { text: "The world is loud.", words: 4 }
+            ]
+          },
+          {
+            chunks: [
+              { text: "Reading is a way of listening beneath it.", words: 8 }
+            ]
+          }
+        ]
+      };
+
+      const OFFLINE_DICT = Object.freeze({
+        a: "一个；一种",
+        about: "关于；大约",
+        after: "在……之后",
+        again: "再次；又",
+        air: "空气；空中",
+        all: "全部；所有",
+        also: "也；而且",
+        always: "总是；一直",
+        and: "和；并且",
+        answer: "回答；答案",
+        any: "任何；一些",
+        as: "作为；像……一样",
+        ask: "问；请求",
+        at: "在；向",
+        attention: "注意；关注",
+        autumn: "秋天",
+        bad: "坏的；糟糕的",
+        be: "是；存在",
+        beautiful: "美丽的；美好的",
+        because: "因为",
+        become: "成为；变得",
+        bed: "床",
+        before: "在……之前",
+        begin: "开始",
+        believe: "相信",
+        beneath: "在……下面；低于",
+        best: "最好的",
+        better: "更好的",
+        between: "在……之间",
+        big: "大的",
+        bird: "鸟",
+        black: "黑色；黑的",
+        blue: "蓝色；蓝的",
+        book: "书；预订",
+        books: "书（复数）；书籍",
+        both: "两者都",
+        break: "打破；休息",
+        bring: "带来",
+        build: "建造；建立",
+        but: "但是",
+        by: "通过；在……旁边",
+        call: "呼叫；打电话；称为",
+        can: "能；可以",
+        care: "关心；在意",
+        carry: "携带",
+        cat: "猫",
+        change: "改变；变化",
+        child: "孩子",
+        children: "孩子们",
+        choose: "选择",
+        city: "城市",
+        close: "关闭；接近的",
+        color: "颜色",
+        come: "来",
+        country: "国家；乡村",
+        create: "创造",
+        cry: "哭；喊叫",
+        dark: "黑暗的；深色的",
+        day: "天；白天",
+        describe: "描述；形容",
+        described: "描述了；被描述",
+        did: "做了（do 的过去式）",
+        die: "死亡",
+        different: "不同的",
+        do: "做；干",
+        dog: "狗",
+        door: "门；入口",
+        down: "向下；在下面",
+        dream: "梦；梦想",
+        drink: "喝；饮料",
+        each: "每个",
+        earth: "地球；土地",
+        eat: "吃",
+        end: "结束；末端",
+        english: "英语；英国的",
+        enjoy: "享受；喜欢",
+        escape: "逃离；逃避；消遣",
+        even: "甚至；平坦的",
+        evening: "傍晚；晚上",
+        every: "每个；每一",
+        everything: "一切",
+        explore: "探索",
+        eye: "眼睛",
+        fall: "落下；秋天",
+        family: "家庭",
+        father: "父亲",
+        feel: "感觉",
+        few: "少数；几个",
+        find: "找到；发现",
+        fire: "火",
+        first: "第一；首先",
+        flower: "花",
+        follow: "跟随",
+        food: "食物",
+        for: "为了；给",
+        forget: "忘记",
+        friend: "朋友",
+        from: "从；来自",
+        get: "得到；变得",
+        give: "给",
+        go: "去",
+        good: "好的",
+        great: "伟大的；很好的",
+        green: "绿色；绿的",
+        grow: "成长；生长",
+        had: "有；已经（have 的过去式）",
+        hand: "手",
+        happen: "发生",
+        have: "有；拥有",
+        he: "他",
+        hear: "听见",
+        heart: "心；内心",
+        help: "帮助",
+        her: "她的；她",
+        here: "这里",
+        high: "高的",
+        him: "他（宾格）",
+        his: "他的",
+        hold: "握住；容纳；举行",
+        home: "家；在家",
+        hope: "希望",
+        hour: "小时",
+        house: "房子",
+        how: "如何；怎样",
+        i: "我",
+        idea: "想法；主意",
+        if: "如果",
+        imagine: "想象",
+        important: "重要的",
+        in: "在……里",
+        into: "进入；到……里",
+        is: "是",
+        it: "它",
+        journey: "旅程",
+        just: "只是；刚刚",
+        keep: "保持；保留",
+        know: "知道；认识",
+        language: "语言",
+        large: "大的",
+        last: "最后的；持续",
+        laugh: "笑",
+        learn: "学习",
+        leave: "离开；留下",
+        let: "让；允许",
+        life: "生活；生命",
+        light: "光；轻的",
+        like: "喜欢；像",
+        listen: "听",
+        listening: "聆听；倾听",
+        little: "小的；少量",
+        live: "生活；居住",
+        long: "长的",
+        look: "看；看起来",
+        lose: "失去；输",
+        loud: "大声的；响亮的",
+        love: "爱；热爱",
+        make: "制作；使得",
+        man: "男人；人",
+        many: "许多",
+        matter: "事情；要紧",
+        may: "可能；可以",
+        me: "我（宾格）",
+        mean: "意思是；意味着",
+        meaning: "意义；含义",
+        memory: "记忆；回忆",
+        mind: "头脑；介意",
+        minute: "分钟",
+        moment: "时刻；片刻",
+        month: "月",
+        moon: "月亮",
+        more: "更多",
+        morning: "早晨",
+        most: "最多；大多数",
+        mother: "母亲",
+        mountain: "山",
+        move: "移动；感动",
+        much: "许多；非常",
+        music: "音乐",
+        must: "必须",
+        my: "我的",
+        nature: "自然",
+        need: "需要",
+        new: "新的",
+        next: "下一个；接下来",
+        night: "夜晚",
+        no: "不；没有",
+        not: "不",
+        nothing: "没有什么",
+        now: "现在",
+        of: "……的",
+        off: "离开；关闭",
+        often: "经常；常常",
+        on: "在……上",
+        once: "一次；曾经",
+        one: "一；一个",
+        only: "只有；仅仅",
+        open: "打开；开放的",
+        or: "或者",
+        other: "其他的",
+        our: "我们的",
+        out: "出去；在外",
+        over: "在……上方；结束",
+        part: "部分",
+        people: "人们",
+        person: "人",
+        place: "地方；放置",
+        play: "玩；演奏",
+        problem: "问题",
+        put: "放置",
+        question: "问题",
+        quiet: "安静的",
+        quietly: "安静地",
+        read: "阅读；朗读",
+        reader: "读者",
+        reading: "阅读；朗读",
+        remember: "记得",
+        return: "返回；归还",
+        river: "河流",
+        road: "道路",
+        room: "房间；空间",
+        run: "跑；运行",
+        same: "相同的",
+        say: "说",
+        school: "学校",
+        sea: "海",
+        see: "看见；明白",
+        seem: "似乎",
+        sentence: "句子",
+        she: "她",
+        short: "短的",
+        show: "展示；表明",
+        silence: "沉默；寂静",
+        sit: "坐",
+        sky: "天空",
+        sleep: "睡觉",
+        small: "小的",
+        smile: "微笑",
+        so: "所以；如此",
+        some: "一些",
+        something: "某事；某物",
+        sound: "声音；听起来",
+        speak: "说话",
+        star: "星星；明星",
+        start: "开始",
+        stay: "停留；保持",
+        still: "仍然；静止的",
+        story: "故事",
+        street: "街道",
+        student: "学生",
+        summer: "夏天",
+        sun: "太阳",
+        table: "桌子",
+        take: "拿；带走",
+        talk: "谈话",
+        teacher: "老师",
+        tell: "告诉",
+        than: "比",
+        that: "那个；那",
+        the: "这；那（定冠词）",
+        their: "他们的",
+        them: "他们（宾格）",
+        then: "然后；那时",
+        there: "那里",
+        these: "这些",
+        they: "他们",
+        thing: "东西；事情",
+        think: "思考；认为",
+        this: "这个",
+        thought: "想法；思考",
+        through: "穿过；通过",
+        time: "时间；次数",
+        to: "到；向",
+        today: "今天",
+        together: "一起",
+        tomorrow: "明天",
+        touch: "触摸；感动",
+        travel: "旅行",
+        tree: "树",
+        try: "尝试",
+        turn: "转动；轮到",
+        under: "在……下面",
+        understand: "理解",
+        up: "向上",
+        us: "我们（宾格）",
+        use: "使用",
+        useful: "有用的；有益的",
+        very: "非常",
+        voice: "声音；嗓音",
+        wait: "等待",
+        walk: "走；散步",
+        want: "想要",
+        watch: "观看；手表",
+        water: "水",
+        way: "方式；道路",
+        we: "我们",
+        week: "星期",
+        well: "好；井",
+        what: "什么",
+        when: "何时；当……时",
+        where: "哪里",
+        while: "当……时；一会儿",
+        white: "白色；白的",
+        who: "谁",
+        why: "为什么",
+        will: "将；愿意",
+        window: "窗户",
+        winter: "冬天",
+        with: "和……一起；用",
+        without: "没有",
+        woman: "女人",
+        wonder: "想知道；奇迹",
+        word: "单词；话语",
+        work: "工作；起作用",
+        world: "世界",
+        would: "将会；愿意",
+        write: "写",
+        writing: "写作",
+        year: "年",
+        yes: "是",
+        yesterday: "昨天",
+        yet: "然而；还",
+        you: "你；你们",
+        your: "你的；你们的"
+      });
+
+      const WORD_PATTERN = /[\p{Script=Latin}]+(?:['’\-][\p{Script=Latin}]+)*/gu;
+      const PREF_KEY = "chunkreader.prefs.v1";
+      const $ = (selector, root = document) => root.querySelector(selector);
+
+      const els = {
+        loadBtn: $("#loadBtn"),
+        fileInput: $("#fileInput"),
+        themeToggle: $("#themeToggle"),
+        helpBtn: $("#helpBtn"),
+        metaThemeColor: $("#metaThemeColor"),
+        statusDot: $("#statusDot"),
+        sessionStatus: $("#sessionStatus"),
+        timerDisplay: $("#timerDisplay"),
+        progressText: $("#progressText"),
+        wpmValue: $("#wpmValue"),
+        readWords: $("#readWords"),
+        totalWords: $("#totalWords"),
+        startBtn: $("#startBtn"),
+        startIcon: $("#startIcon"),
+        startLabel: $("#startLabel"),
+        nextBtn: $("#nextBtn"),
+        finishBtn: $("#finishBtn"),
+        resetBtn: $("#resetBtn"),
+        progressBar: $("#progressBar"),
+        fileMeta: $("#fileMeta"),
+        chunkCount: $("#chunkCount"),
+        wordCount: $("#wordCount"),
+        readerScroll: $("#readerScroll"),
+        chunkText: $("#chunkText"),
+        dropOverlay: $("#dropOverlay"),
+        reportDialog: $("#reportDialog"),
+        reportSub: $("#reportSub"),
+        reportWpm: $("#reportWpm"),
+        reportSummary: $("#reportSummary"),
+        reportEffective: $("#reportEffective"),
+        reportTotal: $("#reportTotal"),
+        reportChunks: $("#reportChunks"),
+        reportWords: $("#reportWords"),
+        reportList: $("#reportList"),
+        closeReport: $("#closeReport"),
+        closeReportBtn: $("#closeReportBtn"),
+        replayBtn: $("#replayBtn"),
+        helpDialog: $("#helpDialog"),
+        closeHelp: $("#closeHelp"),
+        closeHelpBtn: $("#closeHelpBtn"),
+        wordDialog: $("#wordDialog"),
+        wordTitle: $("#wordTitle"),
+        wordSource: $("#wordSource"),
+        wordTranslation: $("#wordTranslation"),
+        wordNote: $("#wordNote"),
+        closeWord: $("#closeWord"),
+        wordSpeak: $("#wordSpeak"),
+        wordCopy: $("#wordCopy"),
+        snackbar: $("#snackbar"),
+        snackbarText: $("#snackbarText")
+      };
+
+      const state = {
+        sentences: [],
+        chunks: [],
+        chunkEls: [],
+        current: 0,
+        startIndex: 0,
+        started: false,
+        running: false,
+        finished: false,
+        effectiveMs: 0,
+        runningSince: 0,
+        sessionStartedAt: 0,
+        chunkStartedAt: 0,
+        chunkTimes: [],
+        finishReadEnd: 0,
+        totalWallMs: 0,
+        fileName: "示例 · analysis.sample.json",
+        wordEl: null,
+        ticker: 0
+      };
+
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let snackbarTimer = 0;
+      let dragDepth = 0;
+      let voices = [];
+      let copyResetTimer = 0;
+
+      function now() { return performance.now(); }
+      function clamp(value, min, max) { return Math.min(Math.max(value, min), max); }
+      function formatInt(value) { return new Intl.NumberFormat("zh-CN").format(Number(value) || 0); }
+      function countWords(text) {
+        const words = String(text || "").trim().match(/\S+/g);
+        return words ? words.length : 0;
+      }
+      function normalizeWord(word) {
+        return String(word || "").toLowerCase().replace(/^[^\p{Script=Latin}]+|[^\p{Script=Latin}]+$/gu, "");
+      }
+      function lookupOffline(word) {
+        const key = normalizeWord(word);
+        if (!key) return "";
+        if (OFFLINE_DICT[key]) return OFFLINE_DICT[key];
+        const candidates = [key];
+        if (key.endsWith("'s")) candidates.push(key.slice(0, -2));
+        if (key.endsWith("ies") && key.length > 4) candidates.push(`${key.slice(0, -3)}y`);
+        if (key.endsWith("es") && key.length > 3) candidates.push(key.slice(0, -2));
+        if (key.endsWith("s") && key.length > 3) candidates.push(key.slice(0, -1));
+        if (key.endsWith("ed") && key.length > 4) candidates.push(key.slice(0, -2), key.slice(0, -1));
+        if (key.endsWith("ing") && key.length > 5) candidates.push(key.slice(0, -3), `${key.slice(0, -3)}e`);
+        for (const candidate of candidates) {
+          if (OFFLINE_DICT[candidate]) return OFFLINE_DICT[candidate];
+        }
+        return "";
+      }
+      function formatClock(ms) {
+        const safe = Math.max(0, Number(ms) || 0);
+        const tenths = Math.floor(safe / 100);
+        const minutes = Math.floor(tenths / 600);
+        const seconds = Math.floor((tenths % 600) / 10);
+        const fraction = tenths % 10;
+        return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${fraction}`;
+      }
+      function formatChunkTime(ms) {
+        if (!Number.isFinite(ms) || ms <= 0) return "0.0s";
+        if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+        return formatClock(ms);
+      }
+      function toast(message) {
+        clearTimeout(snackbarTimer);
+        els.snackbarText.textContent = message;
+        els.snackbar.classList.add("is-open");
+        snackbarTimer = window.setTimeout(() => els.snackbar.classList.remove("is-open"), 2800);
+      }
+      function applyTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        els.metaThemeColor.setAttribute("content", theme === "dark" ? "#121318" : "#fbf8ff");
+        els.themeToggle.setAttribute("aria-label", theme === "dark" ? "切换浅色模式" : "切换深色模式");
+        els.themeToggle.setAttribute("title", theme === "dark" ? "切换浅色模式" : "切换深色模式");
+      }
+      function savePrefs() {
+        try {
+          localStorage.setItem(PREF_KEY, JSON.stringify({ theme: document.documentElement.dataset.theme }));
+        } catch { /* private mode can reject storage */ }
+      }
+
+      function normalizeAnalysis(data) {
+        if (!data || typeof data !== "object" || !Array.isArray(data.sentences)) {
+          throw new Error("JSON 需要包含 sentences 数组");
+        }
+        const sentences = [];
+        const chunks = [];
+        let index = 0;
+        data.sentences.forEach((sentence, sentenceIndex) => {
+          if (!sentence || !Array.isArray(sentence.chunks)) {
+            throw new Error(`第 ${sentenceIndex + 1} 句缺少 chunks 数组`);
+          }
+          const sentenceChunks = [];
+          sentence.chunks.forEach((chunk, chunkIndex) => {
+            if (!chunk || typeof chunk.text !== "string") {
+              throw new Error(`第 ${sentenceIndex + 1} 句第 ${chunkIndex + 1} 块缺少 text`);
+            }
+            const words = Number.isFinite(chunk.words) && chunk.words >= 0
+              ? Math.round(chunk.words)
+              : countWords(chunk.text);
+            const item = {
+              text: chunk.text,
+              words,
+              sentenceIndex,
+              chunkIndex,
+              index: index++
+            };
+            sentenceChunks.push(item);
+            chunks.push(item);
+          });
+          if (sentenceChunks.length) sentences.push({ chunks: sentenceChunks });
+        });
+        if (!chunks.length) throw new Error("JSON 里没有可显示的语块");
+        return { sentences, chunks };
+      }
+
+      function renderAnalysis() {
+        const frag = document.createDocumentFragment();
+        state.chunkEls = [];
+        let index = 0;
+        state.sentences.forEach((sentence) => {
+          const p = document.createElement("p");
+          p.className = "sentence";
+          sentence.chunks.forEach((chunk, chunkIndex) => {
+            if (chunkIndex > 0) {
+              const sep = document.createElement("span");
+              sep.className = "chunk-sep";
+              sep.setAttribute("aria-hidden", "true");
+              sep.textContent = "｜";
+              p.appendChild(sep);
+            }
+            const span = document.createElement("span");
+            span.className = "chunk";
+            span.dataset.index = String(chunk.index);
+            span.setAttribute("title", `第 ${chunk.index + 1} 块 · ${chunk.words} 词`);
+            appendWordSpans(span, chunk.text);
+            state.chunkEls[chunk.index] = span;
+            p.appendChild(span);
+            index += 1;
+          });
+          frag.appendChild(p);
+        });
+        els.chunkText.replaceChildren(frag);
+        els.chunkText.scrollTop = 0;
+        updateChunkClasses();
+      }
+
+      function appendWordSpans(container, text) {
+        const regex = /[\p{Script=Latin}]+(?:['’\-][\p{Script=Latin}]+)*/gu;
+        let last = 0;
+        for (const match of text.matchAll(regex)) {
+          if (match.index > last) {
+            container.appendChild(document.createTextNode(text.slice(last, match.index)));
+          }
+          const word = document.createElement("span");
+          word.className = "word";
+          word.textContent = match[0];
+          word.dataset.word = match[0];
+          container.appendChild(word);
+          last = match.index + match[0].length;
+        }
+        if (last < text.length) {
+          container.appendChild(document.createTextNode(text.slice(last)));
+        }
+      }
+
+      function loadAnalysis(data, label) {
+        const normalized = normalizeAnalysis(data);
+        if (els.wordDialog.open) els.wordDialog.close();
+        state.sentences = normalized.sentences;
+        state.chunks = normalized.chunks;
+        state.fileName = label;
+        const totalWords = state.chunks.reduce((sum, chunk) => sum + chunk.words, 0);
+        els.fileMeta.textContent = `${label} · ${state.sentences.length} 句`;
+        els.chunkCount.textContent = `${formatInt(state.chunks.length)} 块`;
+        els.wordCount.textContent = `${formatInt(totalWords)} 词`;
+        els.totalWords.textContent = formatInt(totalWords);
+        els.readWords.textContent = "0";
+        document.title = `词光 · ${label}`;
+        renderAnalysis();
+        resetSession();
+        els.readerScroll.scrollTop = 0;
+      }
+
+      function updateChunkClasses() {
+        const readLimit = state.finished ? state.finishReadEnd : state.current;
+        state.chunkEls.forEach((el, index) => {
+          el.classList.toggle("is-current", !state.finished && index === state.current);
+          el.classList.toggle("is-read", state.started && index >= state.startIndex && index < readLimit);
+          if (!state.finished && index === state.current) {
+            el.setAttribute("aria-current", "true");
+          } else {
+            el.removeAttribute("aria-current");
+          }
+        });
+      }
+
+      function readChunkCount() {
+        if (state.finished) return Math.max(0, state.finishReadEnd - state.startIndex);
+        if (state.started) return Math.max(0, state.current - state.startIndex);
+        return 0;
+      }
+      function readWordsCount() {
+        const limit = state.finished ? state.finishReadEnd : (state.started ? state.current : state.startIndex);
+        let total = 0;
+        for (let i = state.startIndex; i < limit; i += 1) {
+          if (state.chunks[i]) total += state.chunks[i].words;
+        }
+        return total;
+      }
+      function totalWordsCount() {
+        return state.chunks.reduce((sum, chunk) => sum + chunk.words, 0);
+      }
+      function effectiveNow(at = now()) {
+        return state.effectiveMs + (state.running ? at - state.runningSince : 0);
+      }
+      function liveWpm(at = now()) {
+        if (!state.started) return 0;
+        const ms = state.finished ? state.effectiveMs : effectiveNow(at);
+        if (ms < 1000) return 0;
+        const words = readWordsCount();
+        return Math.round(words / (ms / 60000));
+      }
+
+      function updateLiveMetrics() {
+        const activeMs = state.finished ? state.effectiveMs : (state.started ? effectiveNow() : 0);
+        els.timerDisplay.textContent = formatClock(activeMs);
+        els.timerDisplay.classList.toggle("is-running", state.running);
+        els.timerDisplay.classList.toggle("is-finished", state.finished);
+        const readChunks = readChunkCount();
+        const totalChunks = state.chunks.length;
+        const progress = totalChunks ? (readChunks / totalChunks) * 100 : 0;
+        els.progressBar.style.width = `${clamp(progress, 0, 100)}%`;
+        els.wpmValue.textContent = formatInt(liveWpm());
+        els.readWords.textContent = formatInt(readWordsCount());
+        els.totalWords.textContent = formatInt(totalWordsCount());
+        if (state.finished) {
+          els.progressText.textContent = `已完成 · ${readChunks} / ${totalChunks} 块`;
+        } else if (state.started) {
+          els.progressText.textContent = `第 ${state.current + 1} / ${totalChunks} 块`;
+        } else {
+          els.progressText.textContent = `第 ${state.current + 1} / ${totalChunks} 块`;
+        }
+      }
+
+      function updateUI() {
+        updateChunkClasses();
+        updateLiveMetrics();
+        const status = state.finished
+          ? "已完成"
+          : state.running
+            ? "计时中"
+            : state.started
+              ? "已暂停"
+              : "准备开始";
+        els.sessionStatus.textContent = status;
+        els.statusDot.className = `status-dot${state.finished ? " is-finished" : state.running ? " is-running" : state.started ? " is-paused" : ""}`;
+        els.startLabel.textContent = state.finished ? "重新开始" : state.running ? "暂停" : state.started ? "继续" : "开始";
+        els.startIcon.setAttribute("href", state.finished ? "#i-replay" : state.running ? "#i-pause" : "#i-play");
+        els.startBtn.setAttribute("aria-label", state.finished ? "重新开始" : state.running ? "暂停计时" : state.started ? "继续计时" : "开始计时");
+        els.nextBtn.disabled = !state.running;
+        els.finishBtn.disabled = !state.started || state.finished;
+        els.resetBtn.disabled = !state.started && !state.finished && state.current === 0;
+        els.startBtn.disabled = !state.chunks.length;
+      }
+
+      function startTicker() {
+        stopTicker();
+        state.ticker = window.setInterval(() => {
+          if (!state.running) return;
+          updateLiveMetrics();
+        }, 100);
+      }
+      function stopTicker() {
+        if (state.ticker) {
+          clearInterval(state.ticker);
+          state.ticker = 0;
+        }
+      }
+
+      function startSession() {
+        if (!state.chunks.length) return;
+        if (state.finished) {
+          resetSession();
+        }
+        if (state.started) {
+          if (!state.running) {
+            state.running = true;
+            state.runningSince = now();
+            startTicker();
+            updateUI();
+          }
+          return;
+        }
+        state.started = true;
+        state.finished = false;
+        state.running = true;
+        state.startIndex = state.current;
+        state.effectiveMs = 0;
+        state.runningSince = now();
+        state.sessionStartedAt = state.runningSince;
+        state.chunkStartedAt = 0;
+        state.chunkTimes = Array(state.chunks.length).fill(null);
+        state.finishReadEnd = 0;
+        state.totalWallMs = 0;
+        startTicker();
+        updateUI();
+        scrollCurrentIntoView();
+      }
+      function pauseSession() {
+        if (!state.started || !state.running || state.finished) return;
+        const at = now();
+        state.effectiveMs += at - state.runningSince;
+        state.running = false;
+        stopTicker();
+        updateUI();
+      }
+      function toggleSession() {
+        if (state.finished) {
+          resetSession();
+          startSession();
+          return;
+        }
+        if (!state.started) {
+          startSession();
+        } else if (state.running) {
+          pauseSession();
+        } else {
+          startSession();
+        }
+      }
+      function startOrResume() {
+        if (!state.started || state.finished) {
+          startSession();
+          return;
+        }
+        if (!state.running) {
+          startSession();
+        } else {
+          pauseSession();
+        }
+      }
+
+      function finalizeCurrent(at = now()) {
+        const effective = effectiveNow(at);
+        const duration = Math.max(0, effective - state.chunkStartedAt);
+        state.chunkTimes[state.current] = duration;
+        state.chunkStartedAt = effective;
+        return effective;
+      }
+
+      function nextChunk() {
+        if (!state.started || state.finished || !state.running) {
+          if (state.started && !state.finished && !state.running) toast("请先继续计时，再进入下一块");
+          return;
+        }
+        const at = now();
+        const effective = finalizeCurrent(at);
+        if (state.current >= state.chunks.length - 1) {
+          completeSession(at, effective, state.current + 1);
+          return;
+        }
+        state.current += 1;
+        state.chunkStartedAt = effective;
+        updateUI();
+        scrollCurrentIntoView();
+      }
+
+      function finishSession() {
+        if (!state.started || state.finished) return;
+        const at = now();
+        const effective = finalizeCurrent(at);
+        completeSession(at, effective, state.current + 1);
+      }
+
+      function completeSession(at, effective, readEnd) {
+        state.running = false;
+        state.finished = true;
+        state.effectiveMs = effective;
+        state.finishReadEnd = readEnd;
+        state.totalWallMs = Math.max(0, at - state.sessionStartedAt);
+        stopTicker();
+        updateUI();
+        buildReport();
+        openReportAndFocus();
+      }
+
+      function resetSession() {
+        stopTicker();
+        state.current = 0;
+        state.startIndex = 0;
+        state.started = false;
+        state.running = false;
+        state.finished = false;
+        state.effectiveMs = 0;
+        state.runningSince = 0;
+        state.sessionStartedAt = 0;
+        state.chunkStartedAt = 0;
+        state.chunkTimes = [];
+        state.finishReadEnd = 0;
+        state.totalWallMs = 0;
+        if (els.reportDialog.open) els.reportDialog.close();
+        updateUI();
+        els.readerScroll.scrollTo({ top: 0, behavior: reduceMotion.matches ? "auto" : "smooth" });
+      }
+
+      function scrollCurrentIntoView() {
+        const el = state.chunkEls[state.current];
+        if (!el) return;
+        requestAnimationFrame(() => {
+          const scrollRect = els.readerScroll.getBoundingClientRect();
+          const rect = el.getBoundingClientRect();
+          const padding = 18;
+          if (rect.top < scrollRect.top + padding || rect.bottom > scrollRect.bottom - padding) {
+            const target = els.readerScroll.scrollTop + (rect.top - scrollRect.top) - (scrollRect.height - rect.height) / 2;
+            els.readerScroll.scrollTo({
+              top: Math.max(0, target),
+              behavior: reduceMotion.matches ? "auto" : "smooth"
+            });
+          }
+        });
+      }
+
+      function buildReport() {
+        const totalChunks = state.chunks.length;
+        const readEnd = state.finishReadEnd;
+        const readChunks = Math.max(0, readEnd - state.startIndex);
+        const readWords = readWordsCount();
+        const wpm = state.effectiveMs > 0 ? Math.round(readWords / (state.effectiveMs / 60000)) : 0;
+        els.reportWpm.textContent = formatInt(wpm);
+        els.reportEffective.textContent = formatClock(state.effectiveMs);
+        els.reportTotal.textContent = formatClock(state.totalWallMs);
+        els.reportChunks.textContent = `${formatInt(readChunks)} / ${formatInt(totalChunks)}`;
+        els.reportWords.textContent = formatInt(readWords);
+        els.reportSub.textContent = state.startIndex > 0
+          ? `从第 ${state.startIndex + 1} 块开始 · 计时已停止`
+          : "计时已停止";
+        els.reportSummary.textContent = `${formatInt(readWords)} 词 / ${readChunks} 块 · 平均语速 ${wpm} WPM`;
+        const fragment = document.createDocumentFragment();
+        state.chunks.forEach((chunk, index) => {
+          const read = index >= state.startIndex && index < readEnd;
+          const item = document.createElement("li");
+          item.className = `report-item${read ? "" : " is-unread"}`;
+          const number = document.createElement("span");
+          number.className = "report-index";
+          number.textContent = String(index + 1).padStart(2, "0");
+          const text = document.createElement("span");
+          text.className = "report-chunk";
+          text.textContent = chunk.text;
+          const time = document.createElement("span");
+          time.className = "report-time";
+          time.textContent = read
+            ? formatChunkTime(state.chunkTimes[index] || 0)
+            : "未读";
+          item.append(number, text, time);
+          fragment.appendChild(item);
+        });
+        els.reportList.replaceChildren(fragment);
+      }
+
+      function openWordDialog(wordEl) {
+        const word = wordEl.dataset.word || wordEl.textContent || "";
+        if (!word) return;
+        if (state.wordEl) state.wordEl.classList.remove("is-active");
+        state.wordEl = wordEl;
+        wordEl.classList.add("is-active");
+        const translation = lookupOffline(word);
+        clearTimeout(copyResetTimer);
+        els.wordCopy.innerHTML = '<svg class="icon icon-18" aria-hidden="true"><use href="#i-copy"></use></svg>复制';
+        els.wordTitle.textContent = word;
+        els.wordTranslation.textContent = translation || "离线词库暂未收录";
+        els.wordSource.textContent = translation ? "内置离线词库" : "未收录";
+        els.wordNote.textContent = translation
+          ? "来自页面内置词库。点击「再听一次」可重复朗读。"
+          : "仍可点击「再听一次」跟读。";
+        els.wordCopy.disabled = !translation;
+        speakWord(word);
+        if (!els.wordDialog.open) els.wordDialog.showModal();
+      }
+
+      function closeWordDialog() {
+        if (els.wordDialog.open) els.wordDialog.close();
+      }
+
+      function refreshVoices() {
+        try {
+          voices = window.speechSynthesis ? window.speechSynthesis.getVoices() || [] : [];
+        } catch { voices = []; }
+      }
+      function pickVoice() {
+        const en = voices.filter((voice) => String(voice.lang || "").toLowerCase().startsWith("en"));
+        return en.find((voice) => voice.localService) || en[0] || null;
+      }
+      function speakWord(word) {
+        if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+          toast("当前浏览器不支持语音朗读");
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          if (!voices.length) refreshVoices();
+          const utterance = new SpeechSynthesisUtterance(word);
+          utterance.lang = "en-US";
+          utterance.rate = 0.9;
+          const voice = pickVoice();
+          if (voice) utterance.voice = voice;
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          toast("朗读启动失败");
+        }
+      }
+
+      function readFile(file) {
+        if (!file) return;
+        if (file.size > 8 * 1024 * 1024) {
+          toast("JSON 文件过大");
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const text = String(reader.result || "").replace(/^\uFEFF/, "");
+            const data = JSON.parse(text);
+            loadAnalysis(data, file.name);
+            toast(`已载入 ${file.name}`);
+          } catch (error) {
+            toast(error && error.message ? `载入失败：${error.message}` : "JSON 解析失败");
+          } finally {
+            els.fileInput.value = "";
+          }
+        };
+        reader.onerror = () => {
+          toast("文件读取失败，请重试");
+          els.fileInput.value = "";
+        };
+        reader.readAsText(file, "utf-8");
+      }
+
+      function openReportAndFocus() {
+        if (typeof els.reportDialog.showModal === "function") {
+          els.reportDialog.showModal();
+          els.closeReport.focus({ preventScroll: true });
+        }
+      }
+
+      /* ---------- events ---------- */
+      els.loadBtn.addEventListener("click", () => els.fileInput.click());
+      els.fileInput.addEventListener("change", () => {
+        const file = els.fileInput.files && els.fileInput.files[0];
+        if (file) readFile(file);
+      });
+      els.themeToggle.addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        applyTheme(next);
+        savePrefs();
+      });
+      els.helpBtn.addEventListener("click", () => {
+        els.helpDialog.showModal();
+        els.closeHelp.focus({ preventScroll: true });
+      });
+      els.closeHelp.addEventListener("click", () => els.helpDialog.close());
+      els.closeHelpBtn.addEventListener("click", () => els.helpDialog.close());
+
+      els.startBtn.addEventListener("click", startOrResume);
+      els.nextBtn.addEventListener("click", nextChunk);
+      els.finishBtn.addEventListener("click", finishSession);
+      els.resetBtn.addEventListener("click", resetSession);
+
+      els.chunkText.addEventListener("click", (event) => {
+        const wordEl = event.target.closest(".word");
+        if (wordEl) {
+          event.stopPropagation();
+          if (window.getSelection() && window.getSelection().toString().trim()) return;
+          openWordDialog(wordEl);
+          return;
+        }
+        const chunkEl = event.target.closest(".chunk");
+        if (!chunkEl) return;
+        if (state.started && !state.finished) {
+          toast("计时中请用「下一块」或 Enter 前进");
+          return;
+        }
+        if (state.finished) {
+          toast("本次已结束，按 R 重置后可重新选择");
+          return;
+        }
+        const index = Number(chunkEl.dataset.index);
+        if (!Number.isInteger(index) || index === state.current) return;
+        state.current = index;
+        updateUI();
+        scrollCurrentIntoView();
+      });
+
+      els.closeWord.addEventListener("click", closeWordDialog);
+      els.wordSpeak.addEventListener("click", () => {
+        if (els.wordTitle.textContent) speakWord(els.wordTitle.textContent);
+      });
+      els.wordCopy.addEventListener("click", async () => {
+        const word = els.wordTitle.textContent || "";
+        const translation = els.wordTranslation.textContent || "";
+        if (!word || els.wordCopy.disabled) return;
+        const text = `${word}\t${translation}`;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const area = document.createElement("textarea");
+            area.value = text;
+            area.setAttribute("readonly", "");
+            area.style.position = "fixed";
+            area.style.opacity = "0";
+            document.body.appendChild(area);
+            area.select();
+            document.execCommand("copy");
+            area.remove();
+          }
+          clearTimeout(copyResetTimer);
+          els.wordCopy.textContent = "已复制";
+          copyResetTimer = window.setTimeout(() => {
+            els.wordCopy.innerHTML = '<svg class="icon icon-18" aria-hidden="true"><use href="#i-copy"></use></svg>复制';
+          }, 1500);
+        } catch {
+          toast("复制失败，请手动选择");
+        }
+      });
+      els.wordDialog.addEventListener("close", () => {
+        if (state.wordEl) state.wordEl.classList.remove("is-active");
+        state.wordEl = null;
+        try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch { /* ignore */ }
+        els.readerScroll.focus({ preventScroll: true });
+      });
+
+      [els.reportDialog, els.helpDialog, els.wordDialog].forEach((dialog) => {
+        dialog.addEventListener("click", (event) => {
+          if (event.target === dialog) dialog.close();
+        });
+        dialog.addEventListener("close", () => {
+          try { els.readerScroll.focus({ preventScroll: true }); } catch { /* ignore */ }
+        });
+      });
+      els.closeReport.addEventListener("click", () => els.reportDialog.close());
+      els.closeReportBtn.addEventListener("click", () => els.reportDialog.close());
+      els.replayBtn.addEventListener("click", () => {
+        els.reportDialog.close();
+        resetSession();
+        startSession();
+      });
+
+      document.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (button && !button.closest("dialog")) {
+          window.setTimeout(() => button.blur(), 0);
+        }
+      });
+
+      document.addEventListener("pointerdown", (event) => {
+        const host = event.target.closest(".ripple");
+        if (!host || host.disabled || event.button !== 0) return;
+        const rect = host.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height) * 2.15;
+        const wave = document.createElement("span");
+        wave.className = "ripple-wave";
+        wave.style.width = `${size}px`;
+        wave.style.height = `${size}px`;
+        wave.style.left = `${event.clientX - rect.left - size / 2}px`;
+        wave.style.top = `${event.clientY - rect.top - size / 2}px`;
+        host.appendChild(wave);
+        wave.addEventListener("animationend", () => wave.remove(), { once: true });
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (document.querySelector("dialog[open]")) return;
+        const target = event.target;
+        if (target && target.closest && target.closest("input, textarea, select, button, a, [contenteditable='true']")) return;
+        if (event.code === "Space") {
+          event.preventDefault();
+          toggleSession();
+          return;
+        }
+        if (event.key === "Enter") {
+          event.preventDefault();
+          nextChunk();
+          return;
+        }
+        if (event.key === "f" || event.key === "F") {
+          event.preventDefault();
+          finishSession();
+          return;
+        }
+        if (event.key === "r" || event.key === "R") {
+          event.preventDefault();
+          resetSession();
+        }
+      });
+
+      /* ---------- drag & drop ---------- */
+      function hasFiles(event) {
+        return Boolean(event.dataTransfer && Array.from(event.dataTransfer.types || []).includes("Files"));
+      }
+      window.addEventListener("dragenter", (event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        dragDepth += 1;
+        els.dropOverlay.classList.add("is-visible");
+        els.dropOverlay.setAttribute("aria-hidden", "false");
+      });
+      window.addEventListener("dragover", (event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      });
+      window.addEventListener("dragleave", () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          els.dropOverlay.classList.remove("is-visible");
+          els.dropOverlay.setAttribute("aria-hidden", "true");
+        }
+      });
+      window.addEventListener("dragend", () => {
+        dragDepth = 0;
+        els.dropOverlay.classList.remove("is-visible");
+        els.dropOverlay.setAttribute("aria-hidden", "true");
+      });
+      window.addEventListener("drop", (event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        dragDepth = 0;
+        els.dropOverlay.classList.remove("is-visible");
+        els.dropOverlay.setAttribute("aria-hidden", "true");
+        const file = event.dataTransfer.files && event.dataTransfer.files[0];
+        if (file) readFile(file);
+      });
+
+      /* ---------- init ---------- */
+      applyTheme(document.documentElement.dataset.theme || "light");
+      if ("speechSynthesis" in window) {
+        refreshVoices();
+        window.speechSynthesis.addEventListener("voiceschanged", refreshVoices);
+      } else {
+        els.wordSpeak.disabled = true;
+        els.wordSpeak.title = "当前浏览器不支持语音朗读";
+      }
+      loadAnalysis(SAMPLE_DATA, "示例 · analysis.sample.json");
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
