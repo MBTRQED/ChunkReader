@@ -10,7 +10,7 @@
 // 特征定义见 docs/model-contract.md，必须与 ml/features.py 逐位一致。
 class ModelScorer {
 public:
-    static constexpr int kDim = 136;
+    static constexpr int kDim = 149;
 
     bool loadWeights(const std::string& path, std::string& err);
     bool loadFunctionWords(const std::string& path, std::string& err);

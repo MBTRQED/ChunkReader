@@ -1,9 +1,11 @@
 #include "model.h"
 
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <unordered_set>
 
 using namespace std;
 
@@ -16,6 +18,43 @@ const int OFF_LEFT_PUNCT = 110;
 const int OFF_RIGHT_PUNCT = 117;
 const int OFF_LEFT_SHAPE = 124;
 const int OFF_RIGHT_SHAPE = 130;
+
+// v2 追加
+const int OFF_IS_PRONOUN = 136;
+const int OFF_IS_REPORT = 137;
+const int OFF_REPORT_PRON = 138;
+const int OFF_SINCE_BUCKET = 139;
+const int OFF_UNTIL_BUCKET = 144;
+
+const unordered_set<string>& pronouns() {
+    static const unordered_set<string> s = {
+        "i", "you", "he", "she", "it", "we", "they",
+        "me", "him", "her", "us", "them"
+    };
+    return s;
+}
+
+const unordered_set<string>& reportingVerbs() {
+    static const unordered_set<string> s = {
+        "say", "says", "said", "tell", "tells", "told",
+        "think", "thinks", "thought", "know", "knows", "knew",
+        "believe", "believes", "believed", "find", "finds", "found",
+        "show", "shows", "showed", "feel", "feels", "felt",
+        "hope", "hopes", "hoped", "guess", "mean", "means", "meant",
+        "see", "sees", "saw", "want", "wants", "wanted",
+        "decide", "decides", "decided", "agree", "agrees", "agreed",
+        "promise", "promises", "promised", "explain", "explains", "explained"
+    };
+    return s;
+}
+
+int bucket5(int n) {
+    if (n <= 2) return 0;
+    if (n <= 4) return 1;
+    if (n <= 6) return 2;
+    if (n <= 8) return 3;
+    return 4;
+}
 
 // UTF-8 字符数（不是字节数），与 Python 的 len(str) 对齐
 int charCount(const string& s) {
@@ -111,7 +150,7 @@ bool ModelScorer::loadWeights(const string& path, string& err) {
     }
 
     if (dim != kDim) {
-        err = "模型维度不是 136，实际: " + to_string(dim);
+        err = "模型维度不是 " + to_string(kDim) + "，实际: " + to_string(dim);
         return false;
     }
 
@@ -216,6 +255,18 @@ double ModelScorer::score(const vector<Token>& toks, size_t gap) const {
     v[OFF_RIGHT_PUNCT + rightP] = 1.0;
     v[OFF_LEFT_SHAPE + shapeOf(L)] = 1.0;
     v[OFF_RIGHT_SHAPE + shapeOf(R)] = 1.0;
+
+    // v2：代词 / 报告动词 / 组合 / 长度分桶
+    const string lw = lowerAscii(L.text);
+    const string rw = lowerAscii(R.text);
+    const bool isPron = pronouns().count(rw) > 0;
+    const bool isRep = reportingVerbs().count(lw) > 0;
+
+    v[OFF_IS_PRONOUN] = isPron ? 1.0 : 0.0;
+    v[OFF_IS_REPORT] = isRep ? 1.0 : 0.0;
+    v[OFF_REPORT_PRON] = (isRep && isPron) ? 1.0 : 0.0;
+    v[OFF_SINCE_BUCKET + bucket5(since)] = 1.0;
+    v[OFF_UNTIL_BUCKET + bucket5(until)] = 1.0;
 
     double s = bias_;
     for (int i = 0; i < kDim; ++i) s += w_[i] * v[i];

@@ -27,6 +27,10 @@
       --on-primary: #ffffff;
       --primary-container: #e1e0ff;
       --on-primary-container: #0a066b;
+      /* 荧光笔色：普通语块 / 当前语块 */
+      --marker: rgba(255, 214, 64, 0.42);
+      --marker-strong: rgba(255, 196, 0, 0.75);
+      --quote: #c2410c;
       --secondary: #5c5d72;
       --on-secondary: #ffffff;
       --secondary-container: #e1e0f9;
@@ -74,6 +78,9 @@
       --on-primary: #1c1c8a;
       --primary-container: #3435a5;
       --on-primary-container: #e1e0ff;
+      --marker: rgba(255, 214, 64, 0.26);
+      --marker-strong: rgba(255, 214, 64, 0.48);
+      --quote: #fdba74;
       --secondary: #c5c4dd;
       --on-secondary: #2e2f42;
       --secondary-container: #444559;
@@ -554,35 +561,44 @@
     .sentence:last-child { margin-bottom: 0; }
     .chunk {
       cursor: pointer;
-      border-radius: 7px;
-      padding: 2px 3px;
+      border-radius: 6px;
+      padding: 0;
       margin: 0;
-      box-decoration-break: clone;
-      -webkit-box-decoration-break: clone;
-      transition: background-color 180ms var(--ease-standard), color 180ms var(--ease-standard), opacity 180ms var(--ease-standard), box-shadow 180ms var(--ease-standard);
+      transition: opacity 180ms var(--ease-standard);
       -webkit-tap-highlight-color: transparent;
     }
-    .chunk:hover:not(.is-current) {
-      background: color-mix(in srgb, var(--primary) 7%, transparent);
+    /* 荧光笔只涂在正文上，标点单独成段不涂 */
+    .chunk-core {
+      padding: 1px 2px;
+      border-radius: 5px;
+      background-color: var(--marker);
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+      transition: background-color 180ms var(--ease-standard), color 180ms var(--ease-standard);
     }
-    .chunk.is-current {
-      background: var(--primary-container);
-      color: var(--on-primary-container);
-      box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent);
+    .chunk:hover .chunk-core {
+      background-color: color-mix(in srgb, var(--marker) 65%, var(--primary));
+    }
+    .chunk.is-current .chunk-core {
+      background-color: var(--marker-strong);
+    }
+    .chunk.is-read .chunk-core {
+      background-color: transparent;
+      opacity: 0.5;
     }
     .chunk.is-read {
       color: var(--on-surface-variant);
-      opacity: 0.5;
     }
-    .chunk.is-read:hover { opacity: 0.7; background: var(--surface-container); }
-    .chunk-sep {
-      color: var(--outline);
-      margin: 0 0.32em;
-      font-family: var(--font-ui);
-      font-size: 0.72em;
-      font-weight: 350;
-      user-select: none;
-      -webkit-user-select: none;
+    /* 引号：换一种颜色，且不涂荧光 */
+    .chunk-quote {
+      color: var(--quote);
+      font-weight: 600;
+      padding: 0 1px;
+    }
+    /* 句末标点：不涂荧光 */
+    .chunk-trail {
+      color: inherit;
+      opacity: 0.92;
     }
     .word {
       cursor: pointer;
@@ -1858,6 +1874,34 @@
         return { sentences, chunks };
       }
 
+      // 把语块文本拆成「引号 + 正文 + 句末标点」，荧光只涂正文
+      function splitChunkText(text) {
+        let core = text;
+        let lead = "";
+        let trail = "";
+
+        const lq = core.match(/^[\u201c\u201d"'\u2018\u2019\u00ab\u00bb]+/);
+        if (lq) {
+          lead = lq[0];
+          core = core.slice(lead.length);
+        }
+
+        let tailQuote = "";
+        const tq = core.match(/[\u201c\u201d"'\u2018\u2019\u00ab\u00bb]+$/);
+        if (tq) {
+          tailQuote = tq[0];
+          core = core.slice(0, core.length - tailQuote.length);
+        }
+
+        const pm = core.match(/[.,;:!?\u2026]+$/);
+        if (pm) {
+          trail = pm[0];
+          core = core.slice(0, core.length - trail.length);
+        }
+
+        return { lead, core, trail: trail + tailQuote };
+      }
+
       function renderAnalysis() {
         const frag = document.createDocumentFragment();
         state.chunkEls = [];
@@ -1866,18 +1910,34 @@
           const p = document.createElement("p");
           p.className = "sentence";
           sentence.chunks.forEach((chunk, chunkIndex) => {
-            if (chunkIndex > 0) {
-              const sep = document.createElement("span");
-              sep.className = "chunk-sep";
-              sep.setAttribute("aria-hidden", "true");
-              sep.textContent = "｜";
-              p.appendChild(sep);
-            }
+            if (chunkIndex > 0) p.appendChild(document.createTextNode(" "));
+
             const span = document.createElement("span");
             span.className = "chunk";
             span.dataset.index = String(chunk.index);
             span.setAttribute("title", `第 ${chunk.index + 1} 块 · ${chunk.words} 词`);
-            appendWordSpans(span, chunk.text);
+
+            const parts = splitChunkText(chunk.text);
+
+            if (parts.lead) {
+              const q = document.createElement("span");
+              q.className = "chunk-quote";
+              q.textContent = parts.lead;
+              span.appendChild(q);
+            }
+
+            const core = document.createElement("span");
+            core.className = "chunk-core";
+            appendWordSpans(core, parts.core);
+            span.appendChild(core);
+
+            if (parts.trail) {
+              const t = document.createElement("span");
+              t.className = "chunk-trail";
+              t.textContent = parts.trail;
+              span.appendChild(t);
+            }
+
             state.chunkEls[chunk.index] = span;
             p.appendChild(span);
             index += 1;

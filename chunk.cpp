@@ -90,6 +90,10 @@ double scoreGap(const vector<Token>& toks, size_t gap) {
     // 介词后不断（"of | the"）
     if (contains(kPreps, sizeof(kPreps) / sizeof(kPreps[0]), lw)) s -= 2.0;
 
+    // 词性规则：能覆盖词表之外的词（需要先跑 PosTagger）
+    if (left.tag == Pos::DET || left.tag == Pos::PREP) s -= 1.0;
+    if (right.tag == Pos::CONJ) s += 1.0;
+
     // 长词后面略倾向断
     if (left.text.size() >= 8) s += 0.3;
 
@@ -98,6 +102,195 @@ double scoreGap(const vector<Token>& toks, size_t gap) {
     if (since >= 6) s += 0.3 * (since - 6);
 
     return s;
+}
+
+namespace {
+
+bool isTerminalPunct(const Token& t) {
+    if (t.kind != Token::Kind::punctuation) return false;
+    const string& s = t.text;
+    if (s.empty()) return false;
+    // 可能带着右引号，如 ." —— 看首字符
+    const char c = s[0];
+    return c == '.' || c == '!' || c == '?' || c == ';' || c == ':' || s == "…";
+}
+
+// 分号/冒号属于"弱句末"：断句时保留在前一句，但不算真正结束
+
+bool isClosingQuote(const Token& t) {
+    if (t.kind != Token::Kind::punctuation) return false;
+    const string& s = t.text;
+    return s == "\"" || s == "'" || s == ")" || s == "]" ||
+           s == "”" || s == "’" || s == "»";
+}
+
+// 缩写词：后面的句点不结束句子
+bool isAbbreviation(const string& word) {
+    static const char* kAbbr[] = {
+        "mr", "mrs", "ms", "dr", "prof", "st", "jr", "sr", "vs",
+        "etc", "fig", "no", "vol", "inc", "ltd", "co", "dept",
+        "univ", "approx", "est", "al", "e.g", "i.e", "a.m", "p.m"
+    };
+    const string w = lower(word);
+    for (const char* a : kAbbr) {
+        if (w == a) return true;
+    }
+    return false;
+}
+
+// 单个大写字母（人名缩写 J. K. Rowling）也算缩写
+bool isInitial(const Token& t) {
+    return t.kind == Token::Kind::word && t.text.size() == 1 &&
+           isupper(static_cast<unsigned char>(t.text[0]));
+}
+
+} // namespace
+
+vector<vector<Token>> splitSentences(const vector<Token>& toks) {
+    vector<vector<Token>> out;
+    vector<Token> cur;
+
+    for (size_t i = 0; i < toks.size(); ++i) {
+        cur.push_back(toks[i]);
+        if (!isTerminalPunct(toks[i])) continue;
+
+        // 句点前面是缩写时，不当作句子结束
+        if (toks[i].text == "." && cur.size() >= 2) {
+            const Token& prev = cur[cur.size() - 2];
+            if (prev.kind == Token::Kind::word &&
+                (isAbbreviation(prev.text) || isInitial(prev))) {
+                continue;
+            }
+        }
+
+        // 句末标点后紧跟的右引号/右括号归属于同一句
+        while (i + 1 < toks.size() && isClosingQuote(toks[i + 1])) {
+            cur.push_back(toks[++i]);
+        }
+
+        out.push_back(cur);
+        cur.clear();
+    }
+
+    // 末尾没有句末标点的一段：只要含实词就保留
+    if (!cur.empty()) {
+        bool hasWord = false;
+        for (const auto& t : cur) {
+            if (t.kind == Token::Kind::word) hasWord = true;
+        }
+        if (hasWord) out.push_back(cur);
+    }
+
+    return out;
+}
+
+void mergeAbbreviations(vector<Token>& toks) {
+    vector<Token> out;
+    out.reserve(toks.size());
+
+    for (size_t i = 0; i < toks.size(); ++i) {
+        if (i + 1 < toks.size() &&
+            toks[i].kind == Token::Kind::word &&
+            toks[i + 1].kind == Token::Kind::punctuation &&
+            toks[i + 1].text == "." &&
+            (isAbbreviation(toks[i].text) || isInitial(toks[i]))) {
+            Token merged = toks[i];
+            merged.text += ".";
+            out.push_back(merged);
+            ++i;                      // 跳过那个句点
+            continue;
+        }
+        out.push_back(toks[i]);
+    }
+
+    toks.swap(out);
+}
+
+void mergeQuotes(vector<Token>& toks) {
+    vector<Token> out;
+    out.reserve(toks.size());
+    vector<string> stack;          // 尚未闭合的引号，支持嵌套
+
+    auto isQuote = [](const string& s) {
+        return s == "\"" || s == "'" || s == "“" || s == "”" ||
+               s == "‘" || s == "’" || s == "«" || s == "»";
+    };
+    auto isCloseGlyph = [](const string& s) {
+        return s == "”" || s == "’" || s == "»";
+    };
+
+    for (size_t i = 0; i < toks.size(); ++i) {
+        const Token& t = toks[i];
+        // 弯引号是 nonascii token，所以这里不能只看 punctuation
+        if (!isQuote(t.text)) {
+            out.push_back(t);
+            continue;
+        }
+
+        // 栈里已有同款引号 -> 这是闭合；否则是开启（弯引号另按字形判断）
+        bool opening;
+        auto it = find(stack.rbegin(), stack.rend(), t.text);
+        if (it != stack.rend()) {
+            opening = false;
+            stack.erase(next(it).base());
+        } else if (isCloseGlyph(t.text)) {
+            opening = false;
+        } else {
+            opening = true;
+            stack.push_back(t.text);
+        }
+
+        if (opening) {
+            if (i + 1 < toks.size()) {
+                toks[i + 1].text = t.text + toks[i + 1].text;
+                continue;
+            }
+            if (!out.empty()) out.back().text += t.text;
+        } else {
+            if (!out.empty()) {
+                out.back().text += t.text;
+                continue;
+            }
+            if (i + 1 < toks.size()) toks[i + 1].text = t.text + toks[i + 1].text;
+        }
+    }
+
+    toks.swap(out);
+}
+
+void mergeNumberColons(vector<Token>& toks) {
+    vector<Token> out;
+    out.reserve(toks.size());
+
+    auto allDigits = [](const string& s) {
+        if (s.empty()) return false;
+        for (char c : s) {
+            if (!isdigit(static_cast<unsigned char>(c))) return false;
+        }
+        return true;
+    };
+
+    for (size_t i = 0; i < toks.size(); ++i) {
+        if (toks[i].kind == Token::Kind::word && allDigits(toks[i].text) &&
+            i + 2 < toks.size() &&
+            toks[i + 1].kind == Token::Kind::punctuation && toks[i + 1].text == ":" &&
+            toks[i + 2].kind == Token::Kind::word && allDigits(toks[i + 2].text)) {
+            Token merged = toks[i];
+            size_t j = i + 1;
+            while (j + 1 < toks.size() &&
+                   toks[j].kind == Token::Kind::punctuation && toks[j].text == ":" &&
+                   toks[j + 1].kind == Token::Kind::word && allDigits(toks[j + 1].text)) {
+                merged.text += ":" + toks[j + 1].text;
+                j += 2;
+            }
+            out.push_back(merged);
+            i = j - 1;
+            continue;
+        }
+        out.push_back(toks[i]);
+    }
+
+    toks.swap(out);
 }
 
 vector<Chunk> splitSentence(const vector<Token>& toks, const ChunkOptions& opt) {
@@ -183,8 +376,11 @@ string renderChunk(const vector<Token>& toks, size_t begin, size_t end) {
         const Token& t = toks[i];
         if (t.kind == Token::Kind::punctuation) {
             const string& p = t.text;
-            const bool tight = (p == "," || p == "." || p == "!" || p == "?" ||
-                                p == ";" || p == ":" || p == "-" || p == "'");
+            const char c0 = p.empty() ? '\0' : p[0];
+            // 以 . , ; : ! ? - ' " 开头的一律紧贴前一个词
+            const bool tight = (c0 == ',' || c0 == '.' || c0 == '!' || c0 == '?' ||
+                                c0 == ';' || c0 == ':' || c0 == '-' || c0 == '\'' ||
+                                c0 == '"');
             if (!tight && !s.empty()) s += ' ';
             s += p;
         } else {

@@ -24,6 +24,19 @@ struct ChunkOptions {
 // 给第 gap 个空隙打分（gap 左侧是 toks[gap]）
 double scoreGap(const std::vector<Token>& toks, size_t gap);
 
+// 按句末标点（. ! ? …）把一行切成若干句；标点归入前一句
+std::vector<std::vector<Token>> splitSentences(const std::vector<Token>& toks);
+
+// 把缩写后的句点并入前一个词：Dr + . -> "Dr."
+void mergeAbbreviations(std::vector<Token>& toks);
+
+// 把引号并入相邻词：开引号并到后一个词，闭引号并到前一个词
+// 支持嵌套（内部维护引号栈）
+void mergeQuotes(std::vector<Token>& toks);
+
+// 把 12:30 这类"数字:数字"合并成一个词，避免冒号误断句
+void mergeNumberColons(std::vector<Token>& toks);
+
 // 把一个句子切成若干语块（内部用动态规划）
 std::vector<Chunk> splitSentence(const std::vector<Token>& toks,
                                  const ChunkOptions& opt = ChunkOptions());
