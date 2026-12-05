@@ -105,6 +105,7 @@ void writeJson(ostream& os, const vector<vector<Token>>& sents, const ChunkOptio
 
         const auto& toks = sents[i];
         auto chunks = chunksFor(toks, opt);
+        const auto ents = findPersons(toks, g_lex);
 
         os << "{\"chunks\":[";
         for (size_t k = 0; k < chunks.size(); ++k) {
@@ -116,7 +117,25 @@ void writeJson(ostream& os, const vector<vector<Token>>& sents, const ChunkOptio
             }
 
             os << "{\"text\":" << escapeJson(renderChunk(toks, chunks[k].begin, chunks[k].end))
-               << ",\"words\":" << words << "}";
+               << ",\"words\":" << words;
+
+            // 这一块里包含的人名（供前端单独着色）
+            vector<string> names;
+            for (const auto& e : ents) {
+                if (e.begin >= chunks[k].begin && e.end <= chunks[k].end) {
+                    names.push_back(renderChunk(toks, e.begin, e.end));
+                }
+            }
+            if (!names.empty()) {
+                os << ",\"persons\":[";
+                for (size_t n = 0; n < names.size(); ++n) {
+                    if (n > 0) os << ',';
+                    os << escapeJson(names[n]);
+                }
+                os << "]";
+            }
+
+            os << "}";
         }
         os << "]}";
     }

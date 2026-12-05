@@ -31,6 +31,7 @@
       --marker: rgba(255, 214, 64, 0.42);
       --marker-strong: rgba(255, 196, 0, 0.75);
       --quote: #c2410c;
+      --person: #0f766e;
       --secondary: #5c5d72;
       --on-secondary: #ffffff;
       --secondary-container: #e1e0f9;
@@ -81,6 +82,7 @@
       --marker: rgba(255, 214, 64, 0.26);
       --marker-strong: rgba(255, 214, 64, 0.48);
       --quote: #fdba74;
+      --person: #5eead4;
       --secondary: #c5c4dd;
       --on-secondary: #2e2f42;
       --secondary-container: #444559;
@@ -599,6 +601,32 @@
     .chunk-trail {
       color: inherit;
       opacity: 0.92;
+    }
+    /* 人名：第三种颜色，可单独开关 */
+    .person {
+      color: var(--person);
+      font-weight: 600;
+    }
+    .chunk-text.no-names .person {
+      color: inherit;
+      font-weight: inherit;
+    }
+    .chunk-text.no-quotes .chunk-quote {
+      color: inherit;
+      font-weight: inherit;
+    }
+    /* 顶部两个开关按钮 */
+    .toggle-chip {
+      min-width: 58px;
+      padding: 0 14px;
+      height: 38px;
+      font-size: 13px;
+      opacity: 0.45;
+      transition: opacity 160ms var(--ease-standard), box-shadow 160ms var(--ease-standard);
+    }
+    .toggle-chip.is-on {
+      opacity: 1;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent);
     }
     .word {
       cursor: pointer;
@@ -1127,6 +1155,10 @@
         </span>
       </a>
       <div class="app-actions">
+        <button class="btn btn-tonal toggle-chip is-on" id="nameToggle" type="button"
+                aria-pressed="true" title="高亮人名">人名</button>
+        <button class="btn btn-tonal toggle-chip is-on" id="quoteToggle" type="button"
+                aria-pressed="true" title="高亮引号">引号</button>
         <button class="btn btn-tonal load-btn ripple" id="loadBtn" type="button" aria-label="载入 JSON 分析文件">
           <svg class="icon icon-18" aria-hidden="true"><use href="#i-upload"></use></svg>
           <span class="load-label">载入 JSON</span>
@@ -1707,6 +1739,8 @@
         fileInput: $("#fileInput"),
         themeToggle: $("#themeToggle"),
         helpBtn: $("#helpBtn"),
+        nameToggle: $("#nameToggle"),
+        quoteToggle: $("#quoteToggle"),
         metaThemeColor: $("#metaThemeColor"),
         statusDot: $("#statusDot"),
         sessionStatus: $("#sessionStatus"),
@@ -1759,6 +1793,8 @@
         sentences: [],
         chunks: [],
         chunkEls: [],
+        showNames: true,
+        showQuotes: true,
         current: 0,
         startIndex: 0,
         started: false,
@@ -1835,7 +1871,11 @@
       }
       function savePrefs() {
         try {
-          localStorage.setItem(PREF_KEY, JSON.stringify({ theme: document.documentElement.dataset.theme }));
+          localStorage.setItem(PREF_KEY, JSON.stringify({
+            theme: document.documentElement.dataset.theme,
+            showNames: state.showNames,
+            showQuotes: state.showQuotes
+          }));
         } catch { /* private mode can reject storage */ }
       }
 
@@ -1861,6 +1901,9 @@
             const item = {
               text: chunk.text,
               words,
+              persons: Array.isArray(chunk.persons)
+                ? chunk.persons.filter((n) => typeof n === "string" && n)
+                : [],
               sentenceIndex,
               chunkIndex,
               index: index++
@@ -1902,6 +1945,35 @@
         return { lead, core, trail: trail + tailQuote };
       }
 
+      // 先按人名切段，段内再按单词生成 span
+      function appendWithNames(container, text, names) {
+        const list = Array.isArray(names) ? names.filter((n) => typeof n === "string" && n) : [];
+        if (!list.length) {
+          appendWordSpans(container, text);
+          return;
+        }
+
+        const ranges = [];
+        for (const name of list) {
+          const idx = text.indexOf(name);
+          if (idx >= 0) ranges.push([idx, idx + name.length]);
+        }
+        ranges.sort((a, b) => a[0] - b[0]);
+
+        let pos = 0;
+        for (const [start, end] of ranges) {
+          if (start < pos) continue;
+          if (start > pos) appendWordSpans(container, text.slice(pos, start));
+
+          const span = document.createElement("span");
+          span.className = "person";
+          span.textContent = text.slice(start, end);
+          container.appendChild(span);
+          pos = end;
+        }
+        if (pos < text.length) appendWordSpans(container, text.slice(pos));
+      }
+
       function renderAnalysis() {
         const frag = document.createDocumentFragment();
         state.chunkEls = [];
@@ -1928,7 +2000,7 @@
 
             const core = document.createElement("span");
             core.className = "chunk-core";
-            appendWordSpans(core, parts.core);
+            appendWithNames(core, parts.core, chunk.persons);
             span.appendChild(core);
 
             if (parts.trail) {
@@ -2356,6 +2428,34 @@
       els.themeToggle.addEventListener("click", () => {
         const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
         applyTheme(next);
+        savePrefs();
+      });
+
+      // 人名 / 引号 两个独立开关
+      function applyHighlightPrefs() {
+        els.chunkText.classList.toggle("no-names", !state.showNames);
+        els.chunkText.classList.toggle("no-quotes", !state.showQuotes);
+        els.nameToggle.classList.toggle("is-on", state.showNames);
+        els.quoteToggle.classList.toggle("is-on", state.showQuotes);
+        els.nameToggle.setAttribute("aria-pressed", String(state.showNames));
+        els.quoteToggle.setAttribute("aria-pressed", String(state.showQuotes));
+      }
+
+      try {
+        const saved = JSON.parse(localStorage.getItem(PREF_KEY) || "{}");
+        if (typeof saved.showNames === "boolean") state.showNames = saved.showNames;
+        if (typeof saved.showQuotes === "boolean") state.showQuotes = saved.showQuotes;
+      } catch { /* ignore */ }
+      applyHighlightPrefs();
+
+      els.nameToggle.addEventListener("click", () => {
+        state.showNames = !state.showNames;
+        applyHighlightPrefs();
+        savePrefs();
+      });
+      els.quoteToggle.addEventListener("click", () => {
+        state.showQuotes = !state.showQuotes;
+        applyHighlightPrefs();
         savePrefs();
       });
       els.helpBtn.addEventListener("click", () => {
