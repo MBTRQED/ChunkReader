@@ -23,7 +23,7 @@ const char* kPosOrder[] = {
 
 } // namespace
 
-void accumulate(ChunkStats& st, const vector<Token>& toks, const ChunkOptions& opt) {
+void accumulate(ChunkStats& st, const vector<Token>& toks, const vector<Chunk>& chunks) {
     if (toks.empty()) return;
 
     ++st.sentences;
@@ -35,7 +35,6 @@ void accumulate(ChunkStats& st, const vector<Token>& toks, const ChunkOptions& o
         if (idx >= 0 && idx < 13) ++st.posCount[idx];
     }
 
-    auto chunks = splitSentence(toks, opt);
     st.chunks += static_cast<int>(chunks.size());
 
     for (const auto& c : chunks) {

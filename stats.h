@@ -23,8 +23,9 @@ struct ChunkStats {
     int posCount[13] = { 0 };
 };
 
-// 处理一句话，把统计累加进去
-void accumulate(ChunkStats& st, const std::vector<Token>& toks, const ChunkOptions& opt);
+// 处理一句话，把统计累加进去（chunks 由调用方算好，便于先做人名合并）
+void accumulate(ChunkStats& st, const std::vector<Token>& toks,
+                const std::vector<Chunk>& chunks);
 
 // 打印统计表
 void printStats(const ChunkStats& st, const std::string& title);

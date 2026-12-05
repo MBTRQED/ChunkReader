@@ -154,6 +154,7 @@
     <ClCompile Include="dict.cpp" />
     <ClCompile Include="tagger.cpp" />
     <ClCompile Include="stats.cpp" />
+    <ClCompile Include="ner.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="text.h" />
@@ -165,6 +166,7 @@
     <ClInclude Include="dict.h" />
     <ClInclude Include="tagger.h" />
     <ClInclude Include="stats.h" />
+    <ClInclude Include="ner.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

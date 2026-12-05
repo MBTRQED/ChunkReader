@@ -16,6 +16,7 @@
 #include "chunk.h"
 #include "dict.h"
 #include "model.h"
+#include "ner.h"
 #include "report.h"
 #include "stats.h"
 #include "tagger.h"
@@ -29,6 +30,7 @@ int runTests();      // 定义在 tests.cpp
 namespace {
 
 const PosTagger* g_tagger = nullptr;
+const Lexicon* g_lex = nullptr;
 
 // 分词 + 词性标注（词典没加载时只分词）
 vector<Token> analyzeLine(const string& line) {
@@ -50,6 +52,14 @@ vector<vector<Token>> collectSentences(const vector<string>& lines) {
     return sents;
 }
 
+// 切块 + 人名合并：保证不会得到 John | Smith
+vector<Chunk> chunksFor(const vector<Token>& toks, const ChunkOptions& opt) {
+    auto chunks = splitSentence(toks, opt);
+    auto ents = findPersons(toks, g_lex);
+    if (!ents.empty()) chunks = snapAcrossEntities(chunks, ents, opt.minWords, toks);
+    return chunks;
+}
+
 const char* kUsage =
     "用法:\n"
     "  ChunkReader --json <文件>     输出语块 JSON\n"
@@ -57,6 +67,7 @@ const char* kUsage =
     "  ChunkReader --logits <文件>   输出每个空隙的分数（用于与 Python 对齐）\n"
     "  ChunkReader --pos <文件>      输出每个词的词性\n"
     "  ChunkReader --stats <文件>    输出语料统计（块长分布、词性分布）\n"
+    "  ChunkReader --ner <文件>      识别人名\n"
     "  ChunkReader --test            运行单元测试\n"
     "  选项: --rules                 强制使用规则打分（不加载模型）\n"
     "        -o <文件>               把 JSON 直接写入文件（UTF-8 无 BOM）\n";
@@ -93,7 +104,7 @@ void writeJson(ostream& os, const vector<vector<Token>>& sents, const ChunkOptio
         if (i > 0) os << ',';
 
         const auto& toks = sents[i];
-        auto chunks = splitSentence(toks, opt);
+        auto chunks = chunksFor(toks, opt);
 
         os << "{\"chunks\":[";
         for (size_t k = 0; k < chunks.size(); ++k) {
@@ -136,7 +147,7 @@ void printLogits(const vector<vector<Token>>& sents, const ChunkOptions& opt) {
 void runRead(const vector<vector<Token>>& sents, const ChunkOptions& opt) {
     vector<cr::ChunkView> views;
     for (const auto& toks : sents) {
-        auto chunks = splitSentence(toks, opt);
+        auto chunks = chunksFor(toks, opt);
         for (const auto& c : chunks) {
             int w = 0;
             for (size_t t = c.begin; t < c.end; ++t) {
@@ -188,9 +199,26 @@ void printPos(const vector<vector<Token>>& sents) {
 void runStats(const vector<vector<Token>>& sents, const ChunkOptions& opt, const string& title) {
     ChunkStats st;
     for (const auto& toks : sents) {
-        accumulate(st, toks, opt);
+        accumulate(st, toks, chunksFor(toks, opt));
     }
     printStats(st, title);
+}
+
+// 人名识别结果
+void printNer(const vector<vector<Token>>& sents) {
+    int total = 0;
+    for (const auto& toks : sents) {
+        for (const auto& e : findPersons(toks, g_lex)) {
+            ++total;
+            cout << "PERSON  [";
+            for (size_t i = e.begin; i < e.end; ++i) {
+                if (i > e.begin) cout << ' ';
+                cout << toks[i].text;
+            }
+            cout << "]  tokens " << e.begin << ".." << e.end << "\n";
+        }
+    }
+    cout << "共 " << total << " 个人名\n";
 }
 
 } // namespace
@@ -211,7 +239,7 @@ int main(int argc, char** argv) {
         } else if (a == "-o" || a == "--out") {
             if (i + 1 < argc) outPath = argv[++i];
         } else if (a == "--json" || a == "--logits" || a == "--read" ||
-                   a == "--pos" || a == "--stats") {
+                   a == "--pos" || a == "--stats" || a == "--ner") {
             mode = a;
             if (i + 1 < argc) path = argv[++i];
         } else if (a == "--test") {
@@ -237,6 +265,7 @@ int main(int argc, char** argv) {
     string lexErr;
     if (lexicon.load("data/lexicon.tsv", lexErr)) {
         g_tagger = &tagger;
+        g_lex = &lexicon;
         cerr << "[词典] 已加载 " << lexicon.size() << " 个词条\n";
     } else {
         cerr << "[提示] " << lexErr << "，跳过词性标注\n";
@@ -308,6 +337,8 @@ int main(int argc, char** argv) {
         printPos(sents);
     } else if (mode == "--stats") {
         runStats(sents, opt, path);
+    } else if (mode == "--ner") {
+        printNer(sents);
     } else {
         runRead(sents, opt);
     }

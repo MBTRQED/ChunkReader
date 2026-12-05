@@ -8,6 +8,7 @@
 #include "chunk.h"
 #include "dict.h"
 #include "model.h"
+#include "ner.h"
 #include "tagger.h"
 #include "text.h"
 #include "timer.h"
@@ -337,6 +338,55 @@ void test_model_score_sign() {
     CHECK(gap1 > gap0);
 }
 
+// ---------------------------------------------------------------- 人名
+Lexicon& sharedLexicon() {
+    static Lexicon lex;
+    static bool loaded = false;
+    if (!loaded) {
+        string err;
+        lex.load("data/lexicon.tsv", err);
+        loaded = true;
+    }
+    return lex;
+}
+
+void test_ner_title() {
+    auto toks = tokenize("Mr. Smith went home.");
+    mergeAbbreviations(toks);
+    auto ents = findPersons(toks, &sharedLexicon());
+    CHECK_EQ(ents.size(), 1u);
+    if (!ents.empty()) {
+        CHECK_EQ(ents[0].begin, 0u);
+        CHECK_EQ(ents[0].end, 2u);
+    }
+}
+
+void test_ner_two_words() {
+    auto toks = tokenize("I met John Smith yesterday.");
+    auto ents = findPersons(toks, &sharedLexicon());
+    CHECK_EQ(ents.size(), 1u);
+}
+
+void test_ner_none() {
+    auto toks = tokenize("The book was good.");
+    auto ents = findPersons(toks, &sharedLexicon());
+    CHECK_EQ(ents.size(), 0u);
+}
+
+void test_ner_no_split_inside_name() {
+    auto toks = tokenize("I met John Smith yesterday.");
+    ChunkOptions opt;
+    opt.model = nullptr;
+    auto chunks = splitSentence(toks, opt);
+    auto ents = findPersons(toks, &sharedLexicon());
+    auto snapped = snapAcrossEntities(chunks, ents, opt.minWords, toks);
+    // 名字内部的边界必须消失
+    for (const auto& c : snapped) {
+        for (const auto& e : ents) {
+            CHECK(!(c.end > e.begin && c.end < e.end));
+        }
+    }
+}
 // ---------------------------------------------------------------- 词性
 void test_pos_tagging() {
     Lexicon lex;
@@ -418,6 +468,11 @@ int runTests() {
 
     run("model 加载", test_model_load);
     run("model 打分方向", test_model_score_sign);
+
+    run("ner 称谓+名字", test_ner_title);
+    run("ner 两词人名", test_ner_two_words);
+    run("ner 无人名", test_ner_none);
+    run("ner 不在人名内切", test_ner_no_split_inside_name);
 
     run("pos 基本标注", test_pos_tagging);
     run("pos 后缀猜测", test_pos_suffix);

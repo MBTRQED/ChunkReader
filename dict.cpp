@@ -73,6 +73,7 @@ bool Lexicon::load(const string& path, string& err) {
         if (word.empty()) continue;
 
         map_[word] = mapUpos(tag);
+        proper_[word] = (tag == "PROPN");
     }
 
     if (map_.empty()) {
@@ -86,6 +87,15 @@ Pos Lexicon::lookup(const string& word) const {
     auto it = map_.find(lowerAscii(word));
     if (it == map_.end()) return Pos::UNK;
     return it->second;
+}
+
+bool Lexicon::has(const string& word) const {
+    return map_.find(lowerAscii(word)) != map_.end();
+}
+
+bool Lexicon::isProper(const string& word) const {
+    auto it = proper_.find(lowerAscii(word));
+    return it != proper_.end() && it->second;
 }
 
 Pos guessBySuffix(const string& word) {
