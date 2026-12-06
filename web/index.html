@@ -640,6 +640,13 @@
       border-radius: 4px;
       transition: background-color 130ms var(--ease-standard), color 130ms var(--ease-standard);
     }
+    /* 悬停语块时，所有单词显出淡虚线，提示"可以点" */
+    .chunk:hover .word {
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-decoration-color: color-mix(in srgb, var(--tertiary) 40%, transparent);
+      text-underline-offset: 4px;
+    }
     .word:hover {
       text-decoration: underline;
       text-decoration-style: dotted;
@@ -1974,7 +1981,8 @@
 
           const span = document.createElement("span");
           span.className = "person";
-          span.textContent = text.slice(start, end);
+          // 人名里的每个词也要能点（否则点读在名字上失效）
+          appendWordSpans(span, text.slice(start, end));
           container.appendChild(span);
           pos = end;
         }
