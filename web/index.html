@@ -454,13 +454,19 @@
     .session-meta strong { color: var(--on-surface); font-size: 12.5px; font-weight: 720; }
     .meta-sep { color: var(--outline); }
     .session-controls {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      align-items: center;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
       gap: 8px;
     }
     .session-controls .btn { width: 100%; justify-content: center; }
-    .session-controls .icon-btn { justify-self: start; }
+    .session-controls .icon-btn { align-self: center; }
+    .control-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 8px;
+    }
     .start-btn { min-width: 100px; }
     .reset-btn { flex: none; }
     .session-progress {
@@ -1180,7 +1186,13 @@
       font-variant-numeric: tabular-nums;
     }
     .tool-stats { display: flex; gap: 8px; }
+
+    /* 逐句换行关闭时：句子连排 */
+    .chunk-text.flow .sentence { display: inline; margin: 0; }
+    .chunk-text.flow .sentence::after { content: " "; }
+    .chunk-text.flow .sentence:last-child::after { content: ""; }
   </style>
+
 
 </head>
 <body>
@@ -1297,6 +1309,8 @@
                     aria-pressed="true" title="高亮人名">人名</button>
             <button class="btn btn-tonal toggle-chip is-on" id="quoteToggle" type="button"
                     aria-pressed="true" title="高亮引号">引号</button>
+            <button class="btn btn-tonal toggle-chip is-on" id="breakToggle" type="button"
+                    aria-pressed="true" title="每句另起一行">逐句换行</button>
           </div>
           <div class="tool-stats">
             <span class="chip" id="chunkCount">7 块</span>
@@ -1329,13 +1343,15 @@
                 <svg class="icon icon-18" aria-hidden="true"><use href="#i-next"></use></svg>
                 下一块
               </button>
-              <button class="btn btn-outlined ripple" id="finishBtn" type="button" disabled aria-keyshortcuts="F" title="结束并查看报告（F）">
-                <svg class="icon icon-18" aria-hidden="true"><use href="#i-stop"></use></svg>
-                结束
-              </button>
-              <button class="icon-btn ripple" id="resetBtn" type="button" disabled aria-keyshortcuts="R" title="重置（R）" aria-label="重置本次朗读">
-                <svg class="icon"><use href="#i-reset"></use></svg>
-              </button>
+              <div class="control-row">
+                <button class="btn btn-outlined ripple" id="finishBtn" type="button" disabled aria-keyshortcuts="F" title="结束并查看报告（F）">
+                  <svg class="icon icon-18" aria-hidden="true"><use href="#i-stop"></use></svg>
+                  结束
+                </button>
+                <button class="icon-btn ripple" id="resetBtn" type="button" disabled aria-keyshortcuts="R" title="重置（R）" aria-label="重置本次朗读">
+                  <svg class="icon"><use href="#i-reset"></use></svg>
+                </button>
+              </div>
             </div>
           </div>
           <div class="session-progress" aria-hidden="true"><span id="progressBar"></span></div>
@@ -1448,7 +1464,7 @@
         </div>
         <div class="help-item">
           <span class="help-num">5</span>
-          <div><strong>输入文稿与字号</strong><p>点右上角「输入文稿」可直接粘贴英文段落，用内置规则即时切块；旁边的 A− / A+ 调节正文大小，设置会被记住。</p></div>
+          <div><strong>输入文稿与排版</strong><p>点右上角「输入文稿」可直接粘贴英文段落，用内置规则即时切块；左侧「字号」拖动调节正文大小，「逐句换行」可切换每句一行或连排成段，设置都会被记住。</p></div>
         </div>
       </div>
       <div class="help-note">
@@ -1890,6 +1906,7 @@
         helpBtn: $("#helpBtn"),
         nameToggle: $("#nameToggle"),
         quoteToggle: $("#quoteToggle"),
+        breakToggle: $("#breakToggle"),
         textBtn: $("#textBtn"),
         textDialog: $("#textDialog"),
         textInput: $("#textInput"),
@@ -1951,6 +1968,7 @@
         chunkEls: [],
         showNames: true,
         showQuotes: true,
+        sentenceBreak: true,
         fontSize: 21,
         current: 0,
         startIndex: 0,
@@ -2032,6 +2050,7 @@
             theme: document.documentElement.dataset.theme,
             showNames: state.showNames,
             showQuotes: state.showQuotes,
+            sentenceBreak: state.sentenceBreak,
             fontSize: state.fontSize
           }));
         } catch { /* private mode can reject storage */ }
@@ -2598,12 +2617,18 @@
         els.quoteToggle.classList.toggle("is-on", state.showQuotes);
         els.nameToggle.setAttribute("aria-pressed", String(state.showNames));
         els.quoteToggle.setAttribute("aria-pressed", String(state.showQuotes));
+        els.chunkText.classList.toggle("flow", !state.sentenceBreak);
+        if (els.breakToggle) {
+          els.breakToggle.classList.toggle("is-on", state.sentenceBreak);
+          els.breakToggle.setAttribute("aria-pressed", String(state.sentenceBreak));
+        }
       }
 
       try {
         const saved = JSON.parse(localStorage.getItem(PREF_KEY) || "{}");
         if (typeof saved.showNames === "boolean") state.showNames = saved.showNames;
         if (typeof saved.showQuotes === "boolean") state.showQuotes = saved.showQuotes;
+        if (typeof saved.sentenceBreak === "boolean") state.sentenceBreak = saved.sentenceBreak;
         if (typeof saved.fontSize === "number") state.fontSize = saved.fontSize;
       } catch { /* ignore */ }
       applyHighlightPrefs();
@@ -2619,6 +2644,13 @@
         applyHighlightPrefs();
         savePrefs();
       });
+      if (els.breakToggle) {
+        els.breakToggle.addEventListener("click", () => {
+          state.sentenceBreak = !state.sentenceBreak;
+          applyHighlightPrefs();
+          savePrefs();
+        });
+      }
       els.helpBtn.addEventListener("click", () => {
         els.helpDialog.showModal();
         els.closeHelp.focus({ preventScroll: true });
