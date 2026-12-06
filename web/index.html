@@ -30,6 +30,7 @@
       /* 荧光笔色：普通语块 / 当前语块 */
       --marker: rgba(255, 214, 64, 0.42);
       --marker-strong: rgba(255, 196, 0, 0.75);
+      --marker-done: rgba(120, 116, 108, 0.13);
       --quote: #c2410c;
       --person: #0f766e;
       --secondary: #5c5d72;
@@ -584,12 +585,18 @@
     .chunk.is-current .chunk-core {
       background-color: var(--marker-strong);
     }
+    /* 已读：底色换成中性灰，文字保持原色（不再降透明度，保证可读） */
     .chunk.is-read .chunk-core {
-      background-color: transparent;
-      opacity: 0.5;
+      background-color: var(--marker-done);
     }
     .chunk.is-read {
-      color: var(--on-surface-variant);
+      color: var(--on-surface);
+    }
+    .chunk.is-read .person {
+      color: color-mix(in srgb, var(--person) 55%, var(--on-surface));
+    }
+    .chunk.is-read .chunk-quote {
+      color: color-mix(in srgb, var(--quote) 55%, var(--on-surface));
     }
     /* 引号：换一种颜色，且不涂荧光 */
     .chunk-quote {
@@ -664,7 +671,7 @@
       border-radius: 3px;
       background: var(--primary-container);
     }
-    .legend-dot.read { background: var(--surface-container-highest); }
+    .legend-dot.read { background: color-mix(in srgb, var(--on-surface) 22%, transparent); }
     .shortcuts {
       display: flex;
       align-items: center;
