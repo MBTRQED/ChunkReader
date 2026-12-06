@@ -366,12 +366,20 @@
       flex: 1;
       min-height: 0;
       width: 100%;
-      max-width: 1040px;
+      max-width: 1320px;
       margin-inline: auto;
       padding-block: 16px 18px;
+      display: grid;
+      grid-template-columns: 340px minmax(0, 1fr);
+      align-items: stretch;
+      gap: 14px;
+    }
+    .side-col {
       display: flex;
       flex-direction: column;
       gap: 14px;
+      min-height: 0;
+      min-width: 0;
     }
 
     /* ---------- session panel ---------- */
@@ -384,10 +392,10 @@
       box-shadow: var(--shadow-1);
     }
     .session-top {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
     }
     .timer-block { min-width: 0; }
     .session-kicker {
@@ -446,12 +454,13 @@
     .session-meta strong { color: var(--on-surface); font-size: 12.5px; font-weight: 720; }
     .meta-sep { color: var(--outline); }
     .session-controls {
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
+      gap: 8px;
     }
+    .session-controls .btn { width: 100%; justify-content: center; }
+    .session-controls .icon-btn { justify-self: start; }
     .start-btn { min-width: 100px; }
     .reset-btn { flex: none; }
     .session-progress {
@@ -1021,6 +1030,7 @@
 
     /* ---------- responsive ---------- */
     @media (max-width: 900px) {
+      .app-shell { grid-template-columns: minmax(0, 1fr); }
       .app-shell { max-width: 100%; }
       .session-top { gap: 14px; }
       .session-controls { gap: 5px; }
@@ -1126,11 +1136,10 @@
     /* ===== A 区：顶部工具条 ===== */
     .toolbar-panel {
       display: flex;
-      align-items: center;
-      gap: 20px;
-      flex-wrap: wrap;
-      padding: 12px 18px;
-      margin-bottom: 14px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
+      padding: 16px 20px;
       background: var(--surface-container-low);
       border: 1px solid var(--outline-variant);
       border-radius: 18px;
@@ -1170,7 +1179,7 @@
       min-width: 20px;
       font-variant-numeric: tabular-nums;
     }
-    .tool-stats { margin-left: auto; display: flex; gap: 8px; }
+    .tool-stats { display: flex; gap: 8px; }
   </style>
 
 </head>
@@ -1275,6 +1284,7 @@
     <div class="container">
       <div class="app-shell">
 
+        <div class="side-col">
         <!-- A 区：显示设置 -->
         <section class="toolbar-panel" aria-label="显示设置">
           <div class="tool-group">
@@ -1330,6 +1340,8 @@
           </div>
           <div class="session-progress" aria-hidden="true"><span id="progressBar"></span></div>
         </section>
+
+        </div>
 
         <section class="reading-panel" aria-labelledby="readingTitle">
           <header class="reading-head">
