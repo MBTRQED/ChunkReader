@@ -1122,7 +1122,57 @@
       display: flex;
       justify-content: flex-end;
     }
+
+    /* ===== A 区：顶部工具条 ===== */
+    .toolbar-panel {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      padding: 12px 18px;
+      margin-bottom: 14px;
+      background: var(--surface-container-low);
+      border: 1px solid var(--outline-variant);
+      border-radius: 18px;
+    }
+    .tool-group { display: flex; align-items: center; gap: 10px; }
+    .tool-label { font-size: 12.5px; color: var(--on-surface-variant); }
+    .font-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 150px;
+      height: 4px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--primary) 24%, transparent);
+      outline: none;
+      cursor: pointer;
+    }
+    .font-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid var(--surface);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+    }
+    .font-range::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid var(--surface);
+    }
+    .font-value {
+      font-size: 12.5px;
+      color: var(--on-surface-variant);
+      min-width: 20px;
+      font-variant-numeric: tabular-nums;
+    }
+    .tool-stats { margin-left: auto; display: flex; gap: 8px; }
   </style>
+
 </head>
 <body>
   <a class="skip-link" href="#chunkText">跳到文章</a>
@@ -1204,16 +1254,8 @@
         </span>
       </a>
       <div class="app-actions">
-        <button class="btn btn-tonal toggle-chip is-on" id="nameToggle" type="button"
-                aria-pressed="true" title="高亮人名">人名</button>
-        <button class="btn btn-tonal toggle-chip is-on" id="quoteToggle" type="button"
-                aria-pressed="true" title="高亮引号">引号</button>
         <button class="btn btn-tonal toggle-chip" id="textBtn" type="button"
                 title="粘贴或输入英文文稿">输入文稿</button>
-        <button class="btn btn-tonal toggle-chip" id="fontDec" type="button"
-                title="缩小字号">A−</button>
-        <button class="btn btn-tonal toggle-chip" id="fontInc" type="button"
-                title="放大字号">A+</button>
         <button class="btn btn-tonal load-btn ripple" id="loadBtn" type="button" aria-label="载入 JSON 分析文件">
           <svg class="icon icon-18" aria-hidden="true"><use href="#i-upload"></use></svg>
           <span class="load-label">载入 JSON</span>
@@ -1232,6 +1274,26 @@
   <main>
     <div class="container">
       <div class="app-shell">
+
+        <!-- A 区：显示设置 -->
+        <section class="toolbar-panel" aria-label="显示设置">
+          <div class="tool-group">
+            <span class="tool-label">字号</span>
+            <input type="range" id="fontRange" class="font-range" min="15" max="30" step="1" value="21" aria-label="正文字号">
+            <span class="font-value" id="fontValue">21</span>
+          </div>
+          <div class="tool-group">
+            <button class="btn btn-tonal toggle-chip is-on" id="nameToggle" type="button"
+                    aria-pressed="true" title="高亮人名">人名</button>
+            <button class="btn btn-tonal toggle-chip is-on" id="quoteToggle" type="button"
+                    aria-pressed="true" title="高亮引号">引号</button>
+          </div>
+          <div class="tool-stats">
+            <span class="chip" id="chunkCount">7 块</span>
+            <span class="chip" id="wordCount">0 词</span>
+          </div>
+        </section>
+
         <section class="session-panel" aria-label="朗读计时">
           <div class="session-top">
             <div class="timer-block">
@@ -1277,10 +1339,6 @@
                 <h1 class="reading-title" id="readingTitle">语块文本</h1>
                 <p class="reading-sub" id="fileMeta">示例 · analysis.sample.json</p>
               </div>
-            </div>
-            <div class="reading-badges">
-              <span class="chip" id="chunkCount">7 块</span>
-              <span class="chip" id="wordCount">0 词</span>
             </div>
           </header>
           <div class="reader-scroll" id="readerScroll" tabindex="0" aria-label="可阅读的语块文章">
@@ -1825,8 +1883,8 @@
         textInput: $("#textInput"),
         submitText: $("#submitText"),
         closeText: $("#closeText"),
-        fontDec: $("#fontDec"),
-        fontInc: $("#fontInc"),
+        fontRange: $("#fontRange"),
+        fontValue: $("#fontValue"),
         metaThemeColor: $("#metaThemeColor"),
         statusDot: $("#statusDot"),
         sessionStatus: $("#sessionStatus"),
@@ -2972,17 +3030,16 @@
       // ================= 字号调节 =================
       function applyFontSize() {
         els.chunkText.style.fontSize = state.fontSize + "px";
+        if (els.fontRange) els.fontRange.value = String(state.fontSize);
+        if (els.fontValue) els.fontValue.textContent = String(state.fontSize);
       }
-      els.fontInc.addEventListener("click", () => {
-        state.fontSize = Math.min(30, state.fontSize + 1);
-        applyFontSize();
-        savePrefs();
-      });
-      els.fontDec.addEventListener("click", () => {
-        state.fontSize = Math.max(15, state.fontSize - 1);
-        applyFontSize();
-        savePrefs();
-      });
+      if (els.fontRange) {
+        els.fontRange.addEventListener("input", () => {
+          state.fontSize = Number(els.fontRange.value) || 21;
+          applyFontSize();
+          savePrefs();
+        });
+      }
 
       // ================= 输入文稿对话框 =================
       els.textBtn.addEventListener("click", () => {
